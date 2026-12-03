@@ -54,9 +54,9 @@ Un coefficient sorti de sa plage est refusé s'il n'est pas justifié par écrit
 | EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer normatif (chiffre d'affaires × taux d'effort de la branche) | résultat brut d'exploitation, prix par unité, actualisation des flux | couvert |
 | Bien d'exception | comparaison élargie (offres ramenées de la négociation, dépendances, parc, coût de portage) | sol + construction sans poids, écartée pour un château | couvert |
 | Bien rural | somme des composantes (terres libres et louées, vignes, forêt, chasse, habitation, bâtiments) | capitalisation des fermages, sans poids | couvert |
-| Viager | valeur occupée, espérance de vie | bouquet et rente | à venir (lot 9) |
+| Viager (appartement ou maison) | valeur libre du logement, moins le droit d'usage et d'habitation actualisé (table de mortalité INSEE, une ou deux têtes) | bouquet et rente viagère ; barème fiscal de l'usufruit sans poids | couvert |
 
-Le type de bien est la première question du skill (« Qualifier la mission ») : `bien.type` est obligatoire, un type absent, inconnu ou pas encore porté arrête le calcul avec la liste des types calculés et à venir. Les pièces à demander pour chaque type sont dans `references/pieces-par-type.yaml`. Un changement de type en cours de mission se note dans `type_historique` et apparaît au rapport.
+Le type de bien est la première question du skill (« Qualifier la mission ») : `bien.type` est obligatoire, un type absent ou inconnu arrête le calcul avec la liste des types calculés. Les pièces à demander pour chaque type sont dans `references/pieces-par-type.yaml`. Un changement de type en cours de mission se note dans `type_historique` et apparaît au rapport.
 
 ## Immeuble de rapport
 
@@ -100,6 +100,10 @@ Le bien rural vaut la somme de ses composantes, chacune comparée à son propre 
 - habitation et bâtiments d'exploitation au m².
 
 Les prix à l'hectare viennent de l'expert, à partir du barème indicatif annuel de la valeur vénale des terres agricoles et des ventes Safer. La capitalisation des fermages des terres louées sert de recoupement, sans poids. La fourchette est de ±15 %. Parité vérifiée à l'euro près avec l'application sur trois dossiers.
+
+## Viager
+
+Le viager n'a pas de moteur propre : il s'applique à un appartement ou une maison (`bien.type: viager`, `bien.nature: appartement` ou `maison`), d'abord évalué libre par le moteur résidentiel (`scripts/moteurs/viager.py`). Pour un viager occupé, on retire le droit d'usage et d'habitation du crédirentier : le loyer de marché mensuel saisi par l'expert, multiplié par 12 et par le facteur de rente. Ce facteur se calcule sur la table de mortalité de l'INSEE 2020-2022 (`bareme/mortalite-insee-2020-2022.json`) au taux technique choisi par l'expert, en paiements mensuels. Avec deux crédirentiers, la rente est réversible et la probabilité retenue est celle du dernier survivant. Le bouquet est déduit de la valeur occupée et le reste est converti en rente. Le barème fiscal (CGI art. 669 et 762 II) est donné en recoupement, sans effet sur la valeur. La valeur retenue est la valeur occupée, ou la valeur libre pour un viager libre. Le viager se calcule en pleine propriété : un autre droit est refusé. Parité vérifiée à l'euro près avec l'application sur quatre dossiers, dont un à deux têtes.
 
 ## La pondération des méthodes
 

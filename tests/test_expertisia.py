@@ -157,9 +157,9 @@ class TestExpertise(unittest.TestCase):
         self.assertEqual(dict(r3["_rapport"]["sections"]["designation"]["blocs"][0]["paires"])["DPE"], "E")
 
     def test_type_non_couvert(self):
-        r, _ = lancer(base(type="viager"))
+        r, _ = lancer(base(type="viager"))  # tous les types sont portés : reste le viager sans nature
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("non couvert par cette version", r.stderr)
+        self.assertIn("bien.nature", r.stderr)
         _, ok = lancer(base(type="duplex"))
         self.assertEqual(ok["_rapport"]["sections"]["designation"]["blocs"][0]["paires"][1][1], "Appartement")
 
@@ -261,7 +261,7 @@ class TestExpertise(unittest.TestCase):
         r, _ = lancer(d)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("type de bien manquant", r.stderr)
-        self.assertIn("à venir : viager", r.stderr)
+        self.assertNotIn("à venir", r.stderr)
         r, _ = lancer(base(type="péniche"))
         self.assertIn("non reconnu", r.stderr)
 
@@ -623,6 +623,55 @@ class TestExpertise(unittest.TestCase):
         d["rural"] = {}
         r, _ = lancer(d)
         self.assertIn("au moins une composante", r.stderr)
+
+    def test_viager_parite_application(self):
+        # bloc viager de l'application (_viagerSurvie, _viagerAnnuite), mêmes saisies (node, 03/12/2026).
+        sys.path.insert(0, os.path.join(SKILL, "scripts"))
+        from moteurs import viager as VI
+        r = VI.calculer({"mode": "occupe", "credirentiers": [{"sexe": "F", "age": 78}], "taux_technique": 3,
+                         "loyer_mensuel": 1450, "bouquet": 90000}, 450000, {})
+        self.assertEqual((r["valeur_occupee"], r["duh"], r["bouquet"], r["rente_annuelle"]), (276142, 173858, 90000, 18629))
+        r = VI.calculer({"mode": "occupe", "credirentiers": [{"sexe": "H", "age": 74}, {"sexe": "F", "age": 71}],
+                         "taux_technique": 2.5, "loyer_mensuel": 1900, "bouquet": 120000}, 620000, {})
+        self.assertEqual((r["valeur_occupee"], r["duh"], r["rente_annuelle"]), (268957, 351043, 9675))
+        r = VI.calculer({"mode": "libre", "credirentiers": [{"sexe": "H", "age": 85}], "taux_technique": 4, "bouquet": 50000},
+                        300000, {})
+        self.assertEqual((r["valeur_occupee"], r["duh"], r["rente_annuelle"], r["ratio"]), (300000, 0, 48583, 1.0))
+        r = VI.calculer({"mode": "occupe", "credirentiers": [{"sexe": "F", "age": 92}], "taux_technique": 3.5,
+                         "loyer_mensuel": 1200, "bouquet": 400000}, 380000, {})
+        self.assertEqual((r["valeur_occupee"], r["bouquet"], r["rente_annuelle"]), (326047, 326047, 0))
+
+    def test_viager_sur_la_valeur_libre(self):
+        d = self.exemple("viager")
+        d["bien"]["type"] = d["bien"].pop("nature")
+        del d["viager"]
+        _, libre = lancer(d)  # le même logement, évalué libre
+        _, r = lancer(self.exemple("viager"))
+        v = r["viager"]
+        self.assertAlmostEqual(v["valeur_libre"], libre["valeur_pleine_propriete"], delta=500)
+        self.assertAlmostEqual(r["valeur_retenue"] / libre["valeur_retenue"], v["ratio"], delta=0.002)
+        self.assertAlmostEqual(v["duh"], 1950 * 12 * v["facteur"], delta=15)
+        self.assertEqual(v["valeur_libre"] - v["duh"], v["valeur_occupee"])
+        self.assertIn("viager occupé", r["_rapport"]["sections"]["designation"]["blocs"][0]["paires"][1][1])
+        self.assertIn("viager", r["_rapport"]["sections"])
+        self.assertTrue(any(x.startswith("Viager :") for x in r["_rapport"]["sections"]["reserves"]["blocs"][0]["elements"]))
+
+    def test_viager_saisies_manquantes(self):
+        for champ, msg in (("mode", "viager.mode"), ("taux_technique", "taux technique"), ("loyer_mensuel", "loyer de marché mensuel"),
+                           ("bouquet", "bouquet"), ("credirentiers", "crédirentiers")):
+            d = self.exemple("viager")
+            del d["viager"][champ]
+            r, _ = lancer(d)
+            self.assertNotEqual(r.returncode, 0, champ)
+            self.assertIn(msg, r.stderr)
+        d = self.exemple("viager")
+        d["bien"]["nature"] = "bureaux"
+        r, _ = lancer(d)
+        self.assertIn("appartement ou maison", r.stderr)
+        d = self.exemple("viager")
+        d["droit"] = {"type": "nue_propriete", "age_usufruitier": 70}
+        r, _ = lancer(d)
+        self.assertIn("pleine propriété", r.stderr)
 
     def test_controle_piece_principale(self):
         d = base()

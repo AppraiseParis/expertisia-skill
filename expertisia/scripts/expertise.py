@@ -42,6 +42,7 @@ from moteurs import exception as M_EXCEPTION  # noqa: E402
 from moteurs import exploitation as M_EXPL  # noqa: E402
 from moteurs import rural as M_RURAL  # noqa: E402
 from moteurs import terrain as M_TERRAIN  # noqa: E402
+from moteurs import viager as M_VIAGER  # noqa: E402
 from immo_commun import selection as S  # noqa: E402
 from immo_commun.rapport import euros, nombre, pct  # noqa: E402
 
@@ -180,7 +181,8 @@ MOTEURS = {"immeuble": M_IMMEUBLE, "terrain": M_TERRAIN, "commerce": M_COMMERCE,
            "hotel": types.SimpleNamespace(calculer=M_EXPL.calculer_hotel),
            "exploitation": types.SimpleNamespace(calculer=M_EXPL.calculer_exploitation),
            "exception": M_EXCEPTION, "rural": M_RURAL}
-TYPES = ("appartement", "maison") + tuple(MOTEURS)  # types dont le moteur est porté ; s'étend lot par lot
+TYPES = ("appartement", "maison") + tuple(MOTEURS) + ("viager",)  # types dont le moteur est porté
+# Le viager n'a pas de moteur propre : c'est une couche posée sur la valeur libre d'un logement.
 # Types où l'actualisation des flux peut être méthode principale (biens de rapport, lots suivants).
 # Pour un logement, le DCF n'est qu'un recoupement sans poids.
 TYPES_DCF_PRINCIPAL = ("immeuble",)
@@ -414,6 +416,20 @@ def main(argv=None):
         TB.normaliser(bien, TYPES, obligatoire=True)
     except TB.TypeNonCouvert as e:
         sys.exit(f"Dossier refusé : {e}.")
+    viager = None
+    if bien["type"] == "viager":
+        # le viager s'évalue sur un logement : la nature dit lequel, le moteur résidentiel donne la valeur libre
+        nat = {"type": bien.get("nature")}
+        try:
+            TB.normaliser(nat, ("appartement", "maison"), obligatoire=True)
+        except TB.TypeNonCouvert:
+            sys.exit("Dossier refusé : viager : précisez la nature du bien vendu en viager (bien.nature : appartement ou maison).")
+        viager = dos.get("viager") or {}
+        try:  # hypothèses vérifiées avant toute collecte : un champ manquant arrête tout de suite
+            M_VIAGER.calculer(viager, 1.0, dos.get("droit"))
+        except MOT.Manque as e:
+            sys.exit(f"Calcul arrêté : {e}.")
+        bien["type"] = nat["type"]
     date_valeur = mission.get("date_valeur") or dt.date.today().isoformat()
     fiscale = mission.get("finalite") in FISCALES
     dv_fr = dt.date.fromisoformat(date_valeur).strftime("%d/%m/%Y")
@@ -597,6 +613,10 @@ def main(argv=None):
     r_droit, droit_txt = ratio_droit(dos.get("droit"), demb)
     v_pp = v
     v *= r_droit
+    vg = None
+    if viager is not None:  # valeur libre → valeur occupée (droit d'usage et d'habitation), bouquet et rente
+        vg = M_VIAGER.calculer(viager, v, dos.get("droit"))
+        v *= vg["ratio"]
     atyp = bool(bien.get("atypique"))
     ecart = P["fourchette"]["valeur"]["atypique" if atyp else "courant"]
     valeur = C.arrondi(v)
@@ -646,7 +666,7 @@ def main(argv=None):
                 "sol_construction": cout, "dcf": flux, "controle_piece_principale": piece, "methodes": methodes,
                 "ponderation": poids, "ponderation_origine": origine, "profil": profil,
                 "divergence": divergence, "coef_decotes": k_dec, "decotes": l_dec, "ratio_droit": r_droit,
-                "fiabilite": score, "fiabilite_detail": score_det, "extraits": extraits, "environnement": env,
+                "viager": {k: x for k, x in vg.items() if k != "lignes"} if vg else None, "fiabilite": score, "fiabilite_detail": score_det, "extraits": extraits, "environnement": env,
                 "donnees_publiques": pub, "zone_capitalisation": zone, "zone_capitalisation_source": zone_src,
                 "cartes": cartes, **{k: res[k] for k in res if k not in ("comparables",)}}
     with open(os.path.join(a.sortie, "resultat.json"), "w", encoding="utf-8") as f:
@@ -689,8 +709,14 @@ def main(argv=None):
                         f"({', '.join(nv)}) : elles sont signalées « non vérifiées » en annexe.")
     if droit_txt:
         reserves.append(droit_txt + ("." if fiscale else ". Barème fiscal retenu à défaut d'approche économique ; pour une finalité non fiscale, le marché peut s'en écarter."))
+    if vg:
+        reserves.append(f"Viager : la valeur retenue est celle du bien {'occupé par le crédirentier' if vg['mode'] == 'occupe' else 'libre'}, "
+                        f"établie avec la table de mortalité INSEE 2020-2022 et un taux technique de {nombre(vg['taux'], 2)} % "
+                        "choisi par l'expert ; une autre table ou un autre taux donnent une autre valeur.")
 
     lib_type = {"appartement": "Appartement", "maison": "Maison"}.get(bien.get("type"), "Logement")
+    if vg:
+        lib_type += f", vendu en viager {'occupé' if vg['mode'] == 'occupe' else 'libre'}"
     adresse = bien.get("adresse_normalisee") or bien.get("adresse", "")
     desig = [["Adresse", adresse], ["Nature", lib_type],
              ["Surface habitable", f"{nombre(bien['surface'], 2)} m²"], ["Pièces principales", str(bien.get("pieces") or "—")]]
@@ -927,6 +953,16 @@ def main(argv=None):
              "largeurs": [0.13, 0.17, 0.08, 0.08, 0.11, 0.43]}] if l_dec else [
             {"type": "texte", "texte": "Aucune décote ni surcote d'appréciation n'a été retenue."}]},
         "ponderation": {"titre": "Synthèse pondérée des méthodes", "blocs": pond_blocs},
+        **({"viager": {"titre": "Viager : valeur occupée, bouquet et rente", "blocs": [
+            {"type": "liste", "elements": vg["lignes"]},
+            {"type": "cles", "paires": [["Valeur libre", euros(vg["valeur_libre"])]]
+             + ([["Droit d'usage et d'habitation", euros(vg["duh"])], ["Valeur occupée", euros(vg["valeur_occupee"])]]
+                if vg["mode"] == "occupe" else [])
+             + [["Bouquet", euros(vg["bouquet"])], ["Rente viagère", f"{euros(vg['rente_annuelle'])} par an, "
+                                                                   f"{euros(vg['rente_mensuelle'])} par mois"]]},
+            {"type": "texte", "texte": "La rente est un ordre de grandeur pour la négociation : elle suppose le taux technique "
+                                       "et la table de mortalité retenus, et ne tient compte ni de l'indexation contractuelle "
+                                       "ni de l'état de santé du crédirentier."}]}} if vg else {}),
         "appreciation": {"titre": "Appréciation générale", "blocs": [
             {"type": "texte", "texte": "<b>Éléments de plus-value</b>"},
             {"type": "liste", "elements": plus} if plus else {"type": "texte", "texte": "Aucun atout marquant relevé."},
