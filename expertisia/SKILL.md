@@ -80,7 +80,7 @@ publics sont en accès libre, sans inscription ni clé. Sans réseau, ajoutez `-
 rapport sort sans ces rubriques.
 
 Il interroge enfin les données publiques autour du bien : taux de taxe foncière, zone tendue,
-encadrement des loyers (plafond du quartier à Paris), loyer d'annonce de la commune, DPE publié à l'adresse, argiles, bruit, antennes, ventes et prix de
+encadrement des loyers (loyer de référence majoré du secteur), loyer d'annonce de la commune, DPE publié à l'adresse, argiles, bruit, antennes, ventes et prix de
 la commune, vacance, population, IRL. Chacune arrive avec sa source et son millésime dans la
 rubrique « Données publiques » ; un service muet y est écrit « indisponible ». Deux d'entre elles
 servent : la zone tendue fixe la tension pour le taux de capitalisation (sauf `tension` saisie), et
