@@ -52,7 +52,7 @@ Un coefficient sorti de sa plage est refusé s'il n'est pas justifié par écrit
 | Bureaux | capitalisation du loyer de marché, corrigée du surloyer ou sous-loyer jusqu'à l'échéance | comparaison, actualisation des flux | couvert |
 | Hôtel (murs) | capitalisation du loyer de la méthode hôtelière (chiffre d'affaires hébergement × taux d'effort, recettes annexes) | résultat brut d'exploitation, prix par chambre, actualisation des flux | couvert |
 | EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer normatif (chiffre d'affaires × taux d'effort de la branche) | résultat brut d'exploitation, prix par unité, actualisation des flux | couvert |
-| Bien d'exception | comparaison élargie | sol + construction | à venir (lot 7) |
+| Bien d'exception | comparaison élargie (offres ramenées de la négociation, dépendances, parc, coût de portage) | sol + construction sans poids, écartée pour un château | couvert |
 | Bien rural | somme des composantes (terres, vignes, forêt, bâti) | capitalisation des fermages | à venir (lot 8) |
 | Viager | valeur occupée, espérance de vie | bouquet et rente | à venir (lot 9) |
 
@@ -85,6 +85,10 @@ Les bureaux ne relèvent pas du plafonnement : on capitalise le loyer de marché
 ## Hôtels et établissements en exploitation
 
 Les murs d'un hôtel, d'un EHPAD, d'une clinique ou d'une résidence gérée sont des locaux monovalents : leur loyer n'est pas plafonné (C. com. R.145-10) et se déduit de l'exploitation (`scripts/moteurs/exploitation.py`). Pour un hôtel, on applique la méthode hôtelière : le chiffre d'affaires hébergement théorique (chambres × 365 nuits × occupation × prix moyen, commissions déduites) est multiplié par le taux d'effort, puis on ajoute les recettes annexes multipliées par leur propre taux. Pour un établissement, le chiffre d'affaires des comptes, ou à défaut un chiffre théorique, est multiplié par le taux d'effort de la branche. Ce loyer normatif, net des charges du bailleur, est capitalisé hors droits. Un loyer en place différent rejoint ce niveau au renouvellement : l'écart est actualisé jusqu'à l'échéance. Le résultat brut d'exploitation, le prix par chambre ou par unité et l'actualisation des flux servent de recoupement. Parité vérifiée à l'euro près avec l'application sur cinq dossiers.
+
+## Bien d'exception
+
+Le marché est étroit, la comparaison est donc élargie (`scripts/moteurs/exception.py`). L'expert donne son prix de référence au m² et le nombre de références. Les offres sont admises, avec la marge de négociation déduite (Charte III-2.1.2 et 2.1.5). Les dépendances (avec leur coefficient) et le parc ou les terres (à l'hectare) sont valorisés à part. Un délai de vente excédentaire devient un coût de portage. La vérification sol + construction (III-2.7) reste sans poids, et elle est écartée pour un château, qu'on ne reconstruit plus. La valeur de convenance est écartée et la fourchette élargie à ±15 %. Parité vérifiée à l'euro près avec l'application sur trois dossiers.
 
 ## La pondération des méthodes
 
