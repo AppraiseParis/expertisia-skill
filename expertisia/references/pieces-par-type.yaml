@@ -1,0 +1,129 @@
+# Pièces à demander au client, par type de bien (reprises de la liste de l'application Expertisia).
+# « essentiel » : sans elle, la valeur est donnée sous réserve ; « utile » : elle précise le calcul.
+# L'assistant demande le socle commun, puis les pièces propres au type confirmé à l'étape 0.
+# Une pièce attendue et non reçue va dans "pieces_manquantes" du dossier : elle devient une réserve.
+
+commun:
+  essentiel:
+    - Titre de propriété (acte d'achat), ou attestation notariale de succession ou de donation
+    - Plan cadastral et relevé de propriété
+    - État des risques (ERP)
+    - Dernier avis de taxe foncière
+  utile:
+    - Statuts et Kbis si le propriétaire est une société ; convention d'indivision ou de démembrement
+    - Photos du bien
+    - Évaluation antérieure du bien
+
+appartement:
+  essentiel:
+    - Certificat de mesurage loi Carrez
+    - DPE avec son numéro ADEME
+    - Numéros de lots et désignation (état descriptif de division)
+    - Règlement de copropriété
+    - Pré-état daté ou état daté (tantièmes, fonds de travaux, dettes)
+    - Procès-verbaux des trois dernières assemblées générales
+    - Appels de charges sur deux ou trois ans
+    - Bail en cours et avenants, si le bien est loué
+  utile:
+    - Plans cotés
+    - Diagnostics amiante, plomb, électricité, gaz, termites
+    - Dossier technique amiante de l'immeuble ou sa fiche récapitulative (permis antérieur au 1er juillet 1997)
+    - DPE collectif de l'immeuble et plan pluriannuel de travaux (copropriété au permis antérieur à 2013)
+    - Carnet d'entretien, fiche synthétique, diagnostic technique global
+    - Quittances ou historique des loyers sur 12 à 24 mois, si le bien est loué
+
+maison:
+  essentiel:
+    - Attestation de surface habitable
+    - DPE avec son numéro ADEME
+    - Bail en cours et avenants, si le bien est loué
+  utile:
+    - Permis de construire et plans
+    - Autorisations des travaux réalisés, déclaration d'achèvement (DAACT) et attestation de non-contestation de la conformité
+    - Bornage ou plan d'arpentage
+    - Diagnostics amiante, plomb, électricité, gaz, termites, assainissement (SPANC si non raccordée)
+    - Audit énergétique (étiquettes E, F, G)
+
+commerce:
+  essentiel:
+    - Bail commercial et avenants (destination, loyer, indexation, échéance, clauses de charges)
+    - Quittances ou appels de loyer récents, dernière révision
+    - Répartition des charges, taxes et travaux entre bailleur et preneur
+    - Plans et surfaces par zone (vente, réserves, étage, sous-sol)
+  utile:
+    - Chiffre d'affaires du preneur (taux d'effort), s'il est communicable
+    - Références de loyers et de ventes de murs du voisinage, à commercialité comparable
+    - Dossier technique amiante (permis antérieur au 1er juillet 1997)
+
+bureaux:
+  essentiel:
+    - Bail et avenants (loyer, indexation, échéance, franchises)
+    - Quittances ou appels de loyer récents, dernière révision
+    - Répartition des charges, taxes et travaux entre bailleur et preneur
+    - Plans et surfaces (surface utile, parkings)
+  utile:
+    - Mesures d'accompagnement consenties (franchises, paliers, travaux pris en charge)
+    - Références de loyers et de ventes de bureaux comparables (micromarché, état, taille)
+    - Dossier technique amiante (permis antérieur au 1er juillet 1997)
+
+hotel:
+  essentiel:
+    - Bail et avenants, si les murs sont loués
+    - Comptes d'exploitation des trois derniers exercices (chiffre d'affaires, taux d'occupation, prix moyen, résultat brut)
+    - Arrêté de classement et rapport de sécurité (ERP)
+  utile:
+    - Quittances ou appels de loyer récents, dernière révision
+    - Dossier technique amiante (permis antérieur au 1er juillet 1997)
+
+exploitation:
+  essentiel:
+    - Bail et avenants, si les murs sont loués
+    - Comptes d'exploitation des trois derniers exercices
+    - Autorisations d'exploitation et conventions (ARS, département) en cours
+  utile:
+    - Quittances ou appels de loyer récents, dernière révision
+    - Dossier technique amiante (permis antérieur au 1er juillet 1997)
+
+terrain:
+  essentiel:
+    - Certificat d'urbanisme ou extrait du PLU (zone, règles de constructibilité)
+    - Bornage ou plan d'arpentage
+  utile:
+    - Permis de construire ou d'aménager obtenu ou déposé
+    - Études de sol, état des réseaux et de la viabilisation
+
+immeuble:
+  essentiel:
+    - État locatif avec indication de la vacance
+    - Baux en cours
+    - Charges locatives ventilées par grands postes
+    - Plans et surfaces par lot
+  utile:
+    - Assurances de l'immeuble
+    - Frais d'entretien courant
+    - Autorisations des travaux réalisés et DAACT
+    - Dossier technique amiante (permis antérieur au 1er juillet 1997)
+
+exception:
+  essentiel:
+    - Plans et surfaces (habitation, dépendances, parc)
+    - DPE et diagnostics
+  utile:
+    - Protection au titre des monuments historiques, servitudes
+    - Autorisations des travaux réalisés et DAACT
+
+rural:
+  essentiel:
+    - Relevé parcellaire (surfaces par nature de culture)
+    - Baux ruraux en cours (fermages)
+  utile:
+    - Plan de gestion forestière, inventaire du peuplement
+    - Bail de chasse
+    - Autorisations des travaux réalisés et DAACT
+
+viager:
+  essentiel:
+    - Acte de vente en viager (bouquet, rente, indexation)
+    - Pièces d'identité des crédirentiers (date de naissance, sexe)
+  utile:
+    - Bail ou justificatif d'occupation (viager occupé ou libre)

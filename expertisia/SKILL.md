@@ -20,10 +20,51 @@ les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mette
    `sources` avec `{doc, page, citation}`, citation recopiée mot pour mot. Une citation que vous
    ne retrouvez pas reste marquée `"verifiee": false` ; elle apparaîtra « non vérifiée » au rapport.
 
+## Biens couverts
+
+| Type de bien | Méthode principale | Recoupements | État |
+|---|---|---|---|
+| Appartement | comparaison directe (DVF) | capitalisation (20 % si libre, davantage si loué), actualisation des flux sans poids, contrôle par la pièce principale | couvert |
+| Maison | comparaison directe (DVF) | capitalisation, sol + construction, actualisation des flux sans poids | couvert |
+| Immeuble de rapport (en bloc) | capitalisation du revenu net de l'état locatif | valeur de découpe, actualisation des flux | à venir (lot 2) |
+| Terrain à bâtir | comparaison des terrains (DVF) | compte à rebours promoteur | à venir (lot 3) |
+| Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative | droit au bail, actualisation des flux | à venir (lot 4) |
+| Bureaux | capitalisation du loyer | comparaison, actualisation des flux | à venir (lot 5) |
+| Hôtel (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
+| EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
+| Bien d'exception | comparaison élargie | sol + construction | à venir (lot 7) |
+| Bien rural | somme des composantes (terres, vignes, forêt, bâti) | capitalisation des fermages | à venir (lot 8) |
+| Viager | valeur occupée, espérance de vie | bouquet et rente | à venir (lot 9) |
+
+Un type « à venir » est refusé par le script, qui liste les types calculés : dites-le à
+l'utilisateur plutôt que de le forcer en appartement ou en maison.
+
 ## Déroulé
 
+### 0. Qualifier la mission
+Avant toute lecture, fixez trois choses : le type de bien, la finalité et la date de valeur.
+Proposez les onze types (`references/fiche-lecture.yaml`, champ `type`) : appartement, maison,
+murs de commerce / local d'activité / entrepôt, bureaux, hôtel, EHPAD / clinique / résidence gérée,
+terrain à bâtir, immeuble de rapport, bien d'exception, bien rural, viager.
+
+Si des pièces sont déjà jointes, déduisez le type de ce que vous lisez (un titre qui désigne un
+lot de copropriété, un bail commercial, des comptes d'exploitation, un certificat d'urbanisme),
+puis faites-le confirmer en une phrase : « D'après le bail commercial, il s'agit de murs de
+commerce : confirmez-vous ? ». Vous ne décidez jamais seul.
+
+Le type confirmé fixe la liste des pièces à demander (`references/pieces-par-type.yaml`, socle
+commun plus pièces du type), les questions, le moteur de calcul et les rubriques du rapport. Il
+s'écrit dans `bien.type`, obligatoire : sans lui, ou avec un type inconnu, le script s'arrête et
+liste les types admis et ceux à venir.
+
+Si l'utilisateur change de type en cours de route, reprenez les questions propres au nouveau
+type et gardez la trace du changement dans le dossier :
+`"type_historique": [{"de": "maison", "vers": "appartement", "date": "AAAA-MM-JJ", "motif": "…"}]`.
+Le rapport la mentionne.
+
 ### 1. Lire les pièces
-Champs à relever : `references/fiche-lecture.yaml`. Lisez titre de propriété, certificat de
+Champs à relever : `references/fiche-lecture.yaml` ; pièces à demander :
+`references/pieces-par-type.yaml`. Lisez titre de propriété, certificat de
 surface, DPE, diagnostics, bail, PV d'AG, taxe foncière, plans, photos. Relevez ce qui est écrit,
 rien de plus. Signalez les incohérences entre pièces (deux surfaces différentes, lot absent du titre).
 
@@ -53,6 +94,17 @@ de l'usufruitier ou durée de l'usufruit temporaire.
 
 Pour une maison, proposez la méthode sol + construction en contrôle : prix du terrain au m²,
 coût de construction au m² et vétusté, **donnés par l'expert** (`"sol_construction"` dans `bien`).
+L'actualisation des flux (DCF) se propose quand un loyer est connu. Elle demande à l'expert,
+sans valeur par défaut : durée de détention (6 à 10 ans recommandés, alerte au-delà de 10),
+taux d'actualisation, taux de sortie, croissance annuelle des loyers, frais de cession,
+provision pour travaux, et s'il y a lieu l'échéance du bail et la vacance à la relocation
+(`"dcf": {"mode": "recoupement", "duree": 10, "taux_actualisation": 6.5, "taux_sortie": 5.25,
+"croissance": 1.5, "frais_cession": 2, "provision_travaux": 2, "echeance_annees": 2,
+"vacance_relocation_mois": 3}`, en pour cent). Pour un logement elle reste un recoupement sans
+poids ; elle pourra être méthode principale pour les biens de rapport des lots suivants.
+Ne proposez aucun de ces taux : rappelez seulement les repères (taux de capitalisation constaté
+plus croissance attendue, ou taux sans risque plus prime de risque).
+
 Les poids des méthodes suivent l'occupation (`bareme/ponderation.yaml` : 80/20 pour un bien libre,
 plage admise jusqu'à 90/10) ; l'expert peut les changer
 (`"ponderation": {"comparaison": …, "capitalisation": …, "cout": …, "justification": "…"}`),

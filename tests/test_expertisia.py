@@ -251,6 +251,74 @@ class TestExpertise(unittest.TestCase):
         self.assertEqual(r["sol_construction"]["valeur"], 400 * 300 + 65 * 2000 * 0.75)
         self.assertEqual(r["ponderation"].get("cout"), 0.0, "contrôle sans poids par défaut")
 
+    # ── étape 0 : le type de bien ───────────────────────────────────────────
+    def test_type_obligatoire(self):
+        d = base()
+        del d["bien"]["type"]
+        r, _ = lancer(d)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("type de bien manquant", r.stderr)
+        self.assertIn("à venir : commerce, bureaux", r.stderr)
+        r, _ = lancer(base(type="péniche"))
+        self.assertIn("non reconnu", r.stderr)
+
+    def test_changement_de_type_trace(self):
+        d = base()
+        d["type_historique"] = [{"de": "maison", "vers": "appartement", "date": "2026-11-02",
+                                 "motif": "le titre désigne un lot de copropriété"}]
+        _, r = lancer(d)
+        mission = dict(r["_rapport"]["sections"]["mission"]["blocs"][0]["paires"])
+        self.assertIn("requalifié : maison → appartement le 2026-11-02", mission["Type de bien"])
+        self.assertTrue(any("requalifié" in x for x in r["_rapport"]["sections"]["reserves"]["blocs"][0]["elements"]))
+
+    # ── actualisation des flux (DCF) ─────────────────────────────────────────
+    H = {"mode": "recoupement", "duree": 10, "taux_actualisation": 6.5, "taux_sortie": 5.25, "croissance": 1.5,
+         "frais_cession": 2, "provision_travaux": 2}
+
+    def test_dcf_parite_moteur_application(self):
+        # Valeurs rendues par _dcfFlux de l'application sur les mêmes hypothèses (node, 03/12/2026).
+        sys.path.insert(0, os.path.join(SKILL, "scripts"))
+        import dcf
+        cas = [((30000,), {}, self.H, 563765),
+               ((24000, 30000, 3.5, 2500), {}, {**self.H, "duree": 7, "vacance_relocation_mois": 6}, 484638),
+               ((120000, 100000, 2), {"vacance_initiale_mois": 4}, {**self.H, "mode": "principal", "duree": 12, "croissance": -1}, 1522967),
+               ((50000, None, 5, 1000), {}, {**self.H, "duree": 6.5, "vacance_relocation_mois": 18}, 878115)]
+        for args, kw, h, attendu in cas:
+            self.assertEqual(round(dcf.flux(h, *args, **kw)["valeur"]), attendu)
+        r = dcf.flux({**self.H, "duree": 12}, 30000)
+        self.assertIn("au-delà de 10 ans", r["alerte_horizon"])
+        self.assertIsNone(dcf.flux({**self.H, "duree": 8}, 30000)["alerte_horizon"])
+        with self.assertRaisesRegex(dcf.HypotheseManquante, "taux de sortie"):
+            dcf.verifier({k: v for k, v in self.H.items() if k != "taux_sortie"})
+        self.assertIsNone(dcf.verifier({"mode": "non"}))
+
+    def test_dcf_en_recoupement_sans_poids(self):
+        d = base(occupation="loue", loyer_annuel_hc=20000, loyer_marche_m2_mensuel=30)
+        d["dcf"] = {**self.H, "echeance_annees": 2, "vacance_relocation_mois": 3}
+        _, r = lancer(d)
+        m = {x["id"]: x for x in r["methodes"]}
+        self.assertEqual(m["dcf"]["poids"], 0)
+        self.assertEqual(r["ponderation"]["comparaison"], 0.5, "pondération du profil inchangée")
+        meth = r["_rapport"]["sections"]["methodologie"]["blocs"]
+        self.assertTrue(any(b.get("colonnes", [None])[0] == "Année" for b in meth))
+        d["dcf"]["duree"] = 12
+        _, r = lancer(d)
+        self.assertTrue(any("au-delà de 10 ans" in x for x in r["_rapport"]["sections"]["reserves"]["blocs"][0]["elements"]))
+
+    def test_dcf_hypotheses_de_l_expert(self):
+        d = base(loyer_marche_m2_mensuel=30)
+        d["dcf"] = {k: v for k, v in self.H.items() if k != "taux_actualisation"}
+        r, _ = lancer(d)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("taux d'actualisation", r.stderr)
+        d["dcf"] = {**self.H, "mode": "principal"}
+        r, _ = lancer(d)
+        self.assertIn("ne peut servir qu'en recoupement", r.stderr)
+        d = base()
+        d["dcf"] = self.H
+        r, _ = lancer(d)
+        self.assertIn("aucun loyer à projeter", r.stderr)
+
     def test_controle_piece_principale(self):
         d = base()
         d["bien"]["plan_pieces"] = [{"nom": "Séjour", "m2": 22}, {"nom": "Chambre", "m2": 11},

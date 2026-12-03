@@ -4,7 +4,7 @@
 # ou de travaux n'est demandée au modèle : ce sont des choix de l'expert ou des résultats du calcul.
 champs:
   adresse:            {libelle: Adresse complète du bien, type: texte}
-  type:               {libelle: Nature du bien, type: choix, options: [appartement, maison]}
+  type:               {libelle: Nature du bien, type: choix, options: [appartement, maison, commerce, bureaux, hotel, exploitation, terrain, immeuble, exception, rural, viager], consigne: "déduit des pièces (titre, bail commercial, comptes d'exploitation, certificat d'urbanisme), puis confirmé par l'utilisateur"}
   surface:            {libelle: Surface habitable ou loi Carrez en m², type: nombre, consigne: "privilégier le certificat de mesurage"}
   pieces:             {libelle: Nombre de pièces principales, type: entier}
   etage:              {libelle: Étage du logement (0 = rez-de-chaussée), type: entier}
