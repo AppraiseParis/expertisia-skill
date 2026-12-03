@@ -380,10 +380,10 @@ class Reseau:
 
 class TestDonneesPubliques(unittest.TestCase):
     def setUp(self):
-        self._get = DP._get
+        self._get, self._zon = DP._get, DP._zonages
 
     def tearDown(self):
-        DP._get = self._get
+        DP._get, DP._zonages = self._get, self._zon
 
     def brancher(self, routes):
         DP._get = Reseau(routes)
@@ -421,11 +421,33 @@ class TestDonneesPubliques(unittest.TestCase):
         self.assertEqual((e["detail"]["plafond"], e["millesime"], e["detail"]["pieces"]), (29.9, "arrêté 2025", 4))
         self.assertIn("piece%3D4", r.appels[0])
         self.assertIn("complément de loyer", DP.texte("encadrement", e))
-        b = DP.encadrement("33063")
-        self.assertTrue(b["valeur"])
-        self.assertIsNone(b["detail"]["plafond"])  # plafond non inventé hors Paris
-        self.assertFalse(DP.encadrement("23096")["valeur"])
+        self.assertIsNone(DP.encadrement("75111")["detail"]["plafond"])  # sans position : pas de plafond inventé
         self.assertEqual(DP._epoque(1970), "1946-1970")
+
+    def test_encadrement_hors_paris(self):
+        carre = {"type": "Polygon", "coordinates": [[[4.0, 45.0], [5.0, 45.0], [5.0, 46.0], [4.0, 46.0], [4.0, 45.0]]]}
+        self.assertTrue(DP.dans_geometrie(4.5, 45.5, carre))
+        self.assertFalse(DP.dans_geometrie(5.5, 45.5, carre))
+        ligne = lambda mil, deb, z, maj, amin, amax, typ="tous": {
+            "millesime": mil, "date_debut": deb, "zone": z, "zone_nom": f"Zone {z}", "type_logement": typ,
+            "annee_construction_min": amin, "annee_construction_max": amax, "epoque_construction": f"{amin}-{amax}",
+            "loyer_reference": round(maj / 1.2, 1), "loyer_reference_majore": maj, "arrete_date": "2026-06-20",
+            "source_url": "https://prefecture.example/arrete.pdf"}
+        DP._zonages = lambda: {"features": [{"properties": {"territoire": "lyon", "zone": "3"}, "geometry": carre}]}
+        r = self.brancher([
+            (DP.RES_ENC_COMMUNES, {"data": [{"territoire": "lyon", "territoire_nom": "Lyon", "nom": "Lyon 3e", "zones": "2|3"}]}),
+            (DP.RES_ENC_LOYERS, {"data": [ligne(2027, "2099-01-01", "3", 99.0, 1946, 1970),  # pas encore en vigueur
+                                          ligne(2026, "2026-07-15", "3", 16.7, 1946, 1970),
+                                          ligne(2026, "2026-07-15", "3", 18.0, 1900, 1945),
+                                          ligne(2025, "2025-07-15", "3", 15.0, 1946, 1970)]})])
+        e = DP.encadrement("69383", 45.5, 4.5, 2, 1960)
+        self.assertEqual((e["detail"]["plafond"], e["millesime"], e["url"]), (16.7, "millésime 2026", "https://prefecture.example/arrete.pdf"))
+        self.assertIn("zone__exact=3", [u for u in r.appels if DP.RES_ENC_LOYERS in u][0])
+        e = DP.encadrement("69383", 46.5, 4.5, 2)  # hors carte : plafond le plus haut des deux secteurs, signalé
+        self.assertEqual(e["detail"]["plafond"], 18.0)
+        self.assertIn("non déterminé", e["detail"]["note"])
+        self.brancher([(DP.RES_ENC_COMMUNES, {"data": []})])
+        self.assertFalse(DP.encadrement("23096", 46.1, 1.8)["valeur"])
 
     def test_loyer_annonce_segment_puis_repli(self):
         ligne = {"loypredm2": "12.345", "lwr.IPm2": "10.1", "upr.IPm2": "15.2", "nbobs_com": 140, "LIBGEO": "X"}

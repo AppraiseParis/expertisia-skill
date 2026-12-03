@@ -150,23 +150,17 @@ URL_ENC = "https://www.service-public.fr/particuliers/vosdroits/F1314"
 SRC_ENC_PARIS = "Ville de Paris — loyers de référence de l'encadrement (arrêté préfectoral annuel)"
 URL_ENC_PARIS = "https://opendata.paris.fr/explore/dataset/logement-encadrement-des-loyers/"
 API_ENC_PARIS = "https://opendata.paris.fr/api/explore/v2.1/catalog/datasets/logement-encadrement-des-loyers/records?"
-# Communes où un arrêté fixe des loyers de référence (en plus de Paris et des arrondissements de Lyon).
-# Liste reprise de l'application, à tenir à jour : une commune absente ne déclenche rien.
-COMMUNES_ENCADREES = {
-    "69266": "Villeurbanne", "59350": "Lille", "33063": "Bordeaux", "34172": "Montpellier", "38185": "Grenoble",
-    **{c: "Plaine Commune" for c in ("93066", "93001", "93027", "93031", "93039", "93059", "93070", "93072", "93081")},
-    **{c: "Est Ensemble" for c in ("93006", "93008", "93010", "93061", "93045", "93048", "93053", "93055", "93063")},
-    **{c: "Pays basque" for c in ("64102", "64122", "64024", "64145", "64483", "64265")},
-}
+# Hors Paris : référentiel national des loyers de référence (9 territoires, un seul format, chaque ligne
+# renvoyant à l'arrêté préfectoral d'origine), publié sur data.gouv.fr sous licence ODbL.
+SRC_ENC_NAT = "Référentiel national des loyers de référence de l'encadrement (Loyer Conforme, data.gouv.fr, ODbL)"
+URL_ENC_NAT = "https://www.data.gouv.fr/datasets/encadrement-des-loyers-loyers-de-reference-de-toutes-les-villes-encadrees-depuis-2019"
+RES_ENC_LOYERS = "aa1212cb-54c9-45e9-b6f4-3aad6386dcd7"
+RES_ENC_COMMUNES = "da44ea17-aa88-4991-a711-d7be981bcadb"
+ZONAGES_ENC = "https://loyerconforme.com/open-data/encadrement-des-loyers/zonages.geojson"
 
 
-def _territoire_encadre(insee):
-    c = str(insee or "")
-    if re.match(r"^751(0[1-9]|1\d|20)$", c) or c == "75056":
-        return "Paris"
-    if re.match(r"^6938[1-9]$", c):
-        return "Lyon"
-    return COMMUNES_ENCADREES.get(c)
+def _est_paris(insee):
+    return bool(re.match(r"^751(0[1-9]|1\d|20)$", str(insee or ""))) or str(insee) == "75056"
 
 
 def _epoque(annee):
@@ -177,14 +171,18 @@ def _epoque(annee):
 
 
 @protege(SRC_ENC, URL_ENC)
-def encadrement(insee, lat=None, lon=None, pieces=None, annee_construction=None, meuble=False):
-    """Loyer de référence majoré (plafond, €/m²/mois hors charges) quand il est publié en données ouvertes (Paris) ;
-    ailleurs, dit seulement si la commune est encadrée, sans inventer de plafond."""
-    t = _territoire_encadre(insee)
-    if not t:
-        return ok(False, SRC_ENC, URL_ENC, "liste de l'application, 2026", territoire=None)
-    if t != "Paris" or lat is None or lon is None:
-        return ok(True, SRC_ENC, URL_ENC, "liste de l'application, 2026", territoire=t, plafond=None)
+def encadrement(insee, lat=None, lon=None, pieces=None, annee_construction=None, meuble=False, type_bien="appartement"):
+    """Loyer de référence majoré (plafond, €/m²/mois hors charges) du secteur du bien : Paris par l'open data de la
+    Ville, les autres territoires par le référentiel national. Jamais de plafond inventé : faute de secteur ou de
+    ligne, la donnée le dit."""
+    if _est_paris(insee):
+        if lat is None or lon is None:
+            return ok(True, SRC_ENC_PARIS, URL_ENC_PARIS, "arrêté en vigueur", territoire="Paris", plafond=None)
+        return _encadrement_paris(lat, lon, pieces, annee_construction, meuble)
+    return _encadrement_national(insee, lat, lon, pieces, annee_construction, meuble, type_bien)
+
+
+def _encadrement_paris(lat, lon, pieces, annee_construction, meuble):
     filtre = [f"intersects(geo_shape, geom'POINT({lon:.6f} {lat:.6f})')", f"piece={min(max(int(pieces or 1), 1), 4)}",
               f"meuble_txt='{'meublé' if meuble else 'non meublé'}'"]
     ep = _epoque(annee_construction)
@@ -202,6 +200,82 @@ def encadrement(insee, lat=None, lon=None, pieces=None, annee_construction=None,
               reference=max(r["ref"] for r in res), quartier=res[0].get("nom_quartier"),
               epoque=ep or "inconnue (plafond le plus élevé des époques)", pieces=min(int(pieces or 1), 4),
               meuble=bool(meuble))
+
+
+def _dans_anneau(x, y, anneau):
+    dedans = False
+    for (x1, y1), (x2, y2) in zip(anneau, anneau[1:] + anneau[:1]):
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / ((y2 - y1) or 1e-12) + x1:
+            dedans = not dedans
+    return dedans
+
+
+def dans_geometrie(lon, lat, g):
+    """Point dans un Polygon ou MultiPolygon GeoJSON (trous compris)."""
+    polys = [g["coordinates"]] if g.get("type") == "Polygon" else g.get("coordinates") or [] if g.get("type") == "MultiPolygon" else []
+    return any(_dans_anneau(lon, lat, p[0]) and not any(_dans_anneau(lon, lat, h) for h in p[1:]) for p in polys if p)
+
+
+def _zonages(duree_jours=30):
+    """Carte des zones (1,6 Mo), gardée un mois dans le dossier temporaire pour ne pas la recharger à chaque dossier."""
+    import tempfile
+    import time
+    f = os.path.join(tempfile.gettempdir(), "immo-encadrement-zonages.geojson")
+    if not os.path.exists(f) or time.time() - os.path.getmtime(f) > duree_jours * 86400:
+        d = _get(ZONAGES_ENC)
+        with open(f, "w", encoding="utf-8") as h:
+            json.dump(d, h)
+        return d
+    with open(f, encoding="utf-8") as h:
+        return json.load(h)
+
+
+def _encadrement_national(insee, lat, lon, pieces, annee_construction, meuble, type_bien):
+    rid = RES_ENC_COMMUNES
+    com = _get(TABULAIRE.format(rid=rid, q=urllib.parse.urlencode({"code_insee__exact": insee, "page_size": 1}))).get("data") or []
+    if not com:
+        return ok(False, SRC_ENC_NAT, URL_ENC_NAT, "référentiel en vigueur", territoire=None)
+    c = com[0]
+    terr, zones = c["territoire"], [z for z in str(c.get("zones") or "").split("|") if z]
+    base = dict(territoire=c.get("territoire_nom"), commune=c.get("nom"))
+    zone, note = (zones[0] if len(zones) == 1 and zones[0] != "commune" else None), None
+    if zone is None and lat is not None and lon is not None:
+        for f in _zonages().get("features") or []:
+            pr = f.get("properties") or {}
+            if pr.get("territoire") == terr and dans_geometrie(lon, lat, f.get("geometry") or {}):
+                zone = str(pr.get("zone"))
+                break
+    if zone is None and zones and all(z != "commune" for z in zones):
+        note = "secteur exact non déterminé, plafond le plus élevé des secteurs de la commune"
+    elif zone is None:
+        return ok(True, SRC_ENC_NAT, URL_ENC_NAT, "référentiel en vigueur", plafond=None, **base,
+                  raison="secteur du bien introuvable dans la carte des zones")
+    p = min(max(int(pieces or 1), 1), 4)
+    lignes = []
+    for z in ([zone] if zone else zones):
+        q = {"territoire__exact": terr, "zone__exact": z, "nombre_pieces__exact": p,
+             "meuble__exact": "true" if meuble else "false", "millesime__sort": "desc", "page_size": 40}
+        lignes += _get(TABULAIRE.format(rid=RES_ENC_LOYERS, q=urllib.parse.urlencode(q))).get("data") or []
+    auj = _aujourdhui()
+    lignes = [l for l in lignes if str(l.get("date_debut") or "") <= auj]
+    if not lignes:
+        return indisponible("aucun loyer de référence en vigueur pour ce secteur", SRC_ENC_NAT, URL_ENC_NAT)
+    mil = max(l["millesime"] for l in lignes)
+    lignes = [l for l in lignes if l["millesime"] == mil]
+    typ = [l for l in lignes if l.get("type_logement") == ("maison" if type_bien == "maison" else "appartement")]
+    lignes = typ or [l for l in lignes if l.get("type_logement") == "tous"] or lignes
+    if annee_construction:
+        a = int(annee_construction)
+        ep = [l for l in lignes if (l.get("annee_construction_min") or 0) <= a <= (l.get("annee_construction_max") or 9999)]
+        lignes = ep or lignes
+    haut = max(lignes, key=lambda l: l["loyer_reference_majore"])
+    epoque = haut.get("epoque_construction") if annee_construction and len({l.get("epoque_construction") for l in lignes}) == 1 \
+        else "inconnue (plafond le plus élevé des époques)"
+    return ok(True, SRC_ENC_NAT + (f", d'après l'arrêté du {_jma(haut.get('arrete_date'))}" if haut.get("arrete_date") else ""),
+              haut.get("source_url") or URL_ENC_NAT, f"millésime {mil}", plafond=haut["loyer_reference_majore"],
+              reference=haut["loyer_reference"],
+              quartier=(c.get("nom") if note else haut.get("quartier_nom") or haut.get("zone_nom") or f"zone {zone}"),
+              epoque=epoque, pieces=p, meuble=bool(meuble), note=note, referentiel=URL_ENC_NAT, **base)
 
 
 # ── 3. Loyers d'annonce (DHUP) ───────────────────────────────────────────────
@@ -482,7 +556,7 @@ def irl():
 # ── Collecte et rubrique ─────────────────────────────────────────────────────
 PROFILS = {
     "renta": ("taxe_fonciere", "zonage_tlv", "encadrement", "loyers_annonce", "dpe", "vacance", "population", "statistiques_dvf", "irl"),
-    "avm": ("taxe_fonciere", "dpe", "argiles", "bruit", "antennes", "statistiques_dvf", "population", "zonage_tlv"),
+    "avm": ("taxe_fonciere", "dpe", "argiles", "bruit", "antennes", "statistiques_dvf", "population", "zonage_tlv", "encadrement"),
     "expertisia": ("taxe_fonciere", "zonage_tlv", "encadrement", "loyers_annonce", "dpe", "argiles", "bruit", "antennes",
                    "statistiques_dvf", "vacance", "population", "irl"),
 }
@@ -503,7 +577,7 @@ def collecter(bien, profil):
     appels = {
         "taxe_fonciere": lambda: taxe_fonciere(insee), "zonage_tlv": lambda: zonage_tlv(insee),
         "encadrement": lambda: encadrement(insee, lat, lon, bien.get("pieces"), bien.get("annee_construction"),
-                                           bien.get("meuble", False)),
+                                           bien.get("meuble", False), bien.get("type", "appartement")),
         "loyers_annonce": lambda: loyers_annonce(insee, bien.get("type", "appartement"), bien.get("pieces")),
         "dpe": lambda: dpe(bien.get("adresse_normalisee") or bien.get("adresse"), insee, bien.get("surface"), bien.get("numero_dpe")),
         "argiles": lambda: argiles(lat, lon), "bruit": lambda: bruit(lat, lon, dep), "antennes": lambda: antennes(lat, lon),
@@ -545,11 +619,12 @@ def texte(k, r):
         if not v:
             return "non : pas d'arrêté fixant des loyers de référence dans la commune"
         if d.get("plafond"):
-            return (f"oui, quartier {d.get('quartier')} : loyer de référence majoré {_nb(d['plafond'], 1)} €/m²/mois hors charges "
+            return (f"oui ({d.get('territoire')}), secteur {d.get('quartier')} : loyer de référence majoré {_nb(d['plafond'], 1)} €/m²/mois hors charges "
                     f"(référence {_nb(d.get('reference'), 1)} ; {d.get('pieces')} pièce(s), {'meublé' if d.get('meuble') else 'vide'}, "
-                    f"construction {d.get('epoque')}). Un loyer au-dessus exige un complément de loyer justifié")
-        return (f"oui ({d.get('territoire')}) : loyers de référence fixés par arrêté, non repris ici ; vérifiez le plafond "
-                "sur le simulateur officiel du territoire")
+                    f"construction {d.get('epoque')})" + (f" ; {d['note']}" if d.get("note") else "")
+                    + ". Un loyer au-dessus exige un complément de loyer justifié")
+        return (f"oui ({d.get('territoire')}) : plafond non déterminé" + (f" ({d['raison']})" if d.get("raison") else "")
+                + " ; vérifiez-le sur le simulateur officiel du territoire")
     if k == "loyers_annonce":
         return (f"{_nb(v, 2)} €/m²/mois charges comprises, intervalle {_nb(d.get('bas'), 2)} à {_nb(d.get('haut'), 2)} "
                 f"({d.get('segment')}, {d.get('observations')} annonces). Référence publique, pas un loyer proposé")
