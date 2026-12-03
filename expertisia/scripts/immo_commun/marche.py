@@ -1,0 +1,160 @@
+"""Étude de marché sourcée : une note sur le secteur du bien, chaque chiffre avec sa source.
+
+Deux façons de la produire :
+
+1. Dans Claude ou ChatGPT, avec la recherche web de l'hôte : l'assistant suit `consigne()`
+   et écrit lui-même `marche.json`.
+2. En ligne de commande : `python -m immo_commun.marche --skill avm --commune "Paris 11e"
+   --sortie marche.json` appelle le modèle configuré (IMMO_LLM_API_KEY, IMMO_LLM_URL,
+   IMMO_LLM_MODELE). Les paramètres propres à un fournisseur (recherche web, politique de
+   conservation des données…) se passent dans IMMO_LLM_OPTIONS, un objet JSON fusionné dans
+   le corps de la requête ; IMMO_LLM_OPTIONS_MARCHE, s'il est posé, le remplace pour l'étude de
+   marché seule (pour y ajouter la recherche web). Sans clé, le script ne fait rien et le dit.
+
+Format de `marche.json` : {"texte": "… [1] …", "sources": [{"titre", "url", "date"}]}.
+Règles, vérifiées par `valider()` : chaque source porte un titre, une URL et une date ; tout
+paragraphe qui contient un chiffre renvoie à une source par [n] ; aucune valeur du bien.
+Le modèle décrit le marché ; il n'estime jamais le bien, ni sa valeur, ni son loyer.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import urllib.request
+
+from . import extraction as X
+
+COMMUN = (
+    "Tu rédiges une note de marché immobilier, en français, à partir de sources publiques que tu as consultées. "
+    "Règles : chaque chiffre est suivi du renvoi [n] à sa source ; chaque source a un titre, une URL et une date "
+    "(AAAA-MM ou AAAA-MM-JJ) ; pas de chiffre sans source ; si une donnée manque, dis-le. "
+    "Interdits : estimer la valeur, le prix ou le loyer du bien étudié ; conseiller d'acheter ou de vendre. "
+    "Réponds en JSON strict, sans texte autour : "
+    '{"texte": "paragraphes séparés par une ligne vide", "sources": [{"titre": "…", "url": "https://…", "date": "AAAA-MM"}]}'
+)
+
+CONSIGNES = {
+    "expertisia": ("Analyse du marché", "Note d'expert, sobre et factuelle, sur la commune ou le quartier du bien : "
+                   "tendance des prix, délais de vente, tension locative, projets urbains qui pèsent sur la demande. "
+                   "300 à 450 mots."),
+    "avm": ("Le marché local", "Note courte destinée au vendeur, sur un ton d'agence immobilière : tendance des prix du "
+            "secteur, délais de vente, niveau de négociation constaté. 150 à 250 mots."),
+    "renta": ("Marché locatif et immobilier", "Note pour un investisseur locatif : tension locative, évolution des loyers "
+              "et des prix, vacance, projets qui pèsent sur la demande. Ne propose aucun loyer pour le bien : le loyer "
+              "reste celui de l'utilisateur. 250 à 350 mots."),
+}
+
+INTERDITS = re.compile(r"(valeur|prix|loyer)\s+(estim\w*|probable|du bien|de ce bien|de l'appartement|de la maison)"
+                       r"|le bien (vaut|vaudrait|se loue|se louerait)", re.I)
+
+
+def consigne(skill, secteur, bien=None):
+    titre, propre = CONSIGNES[skill]
+    b = bien or {}
+    desc = ", ".join(str(x) for x in (b.get("type"), f"{b['surface']} m²" if b.get("surface") else None) if x)
+    return f"{COMMUN}\n\nSujet : {propre}\nSecteur : {secteur}" + (f"\nType de bien (contexte seulement) : {desc}" if desc else "")
+
+
+def valider(m):
+    """Liste des erreurs (vide si la note est recevable)."""
+    err = []
+    if not isinstance(m, dict) or not str(m.get("texte", "")).strip():
+        return ["note vide"]
+    srcs = m.get("sources") or []
+    if not srcs:
+        err.append("aucune source")
+    for i, s in enumerate(srcs, 1):
+        manque = [k for k in ("titre", "url", "date") if not str((s or {}).get(k, "")).strip()]
+        if manque:
+            err.append(f"source [{i}] : {', '.join(manque)} manquant(s)")
+        elif not str(s["url"]).startswith(("http://", "https://")):
+            err.append(f"source [{i}] : URL invalide")
+    for p in [p for p in re.split(r"\n\s*\n", m["texte"]) if p.strip()]:
+        if re.search(r"\d", re.sub(r"\[\d+\]", "", p)) and not re.search(r"\[\d+\]", p):
+            err.append(f"chiffre sans renvoi à une source : « {p.strip()[:70]}… »")
+        for n in re.findall(r"\[(\d+)\]", p):
+            if not 1 <= int(n) <= len(srcs):
+                err.append(f"renvoi [{n}] sans source correspondante")
+    if INTERDITS.search(m["texte"]):
+        err.append("la note estime le bien lui-même : interdit")
+    return err
+
+
+def charger(chemin):
+    """La note si le fichier existe ; None s'il est absent ; arrêt si elle est irrecevable."""
+    if not chemin or not os.path.exists(chemin):
+        return None
+    with open(chemin, encoding="utf-8") as f:
+        m = json.load(f)
+    err = valider(m)
+    if err:
+        raise ValueError(f"{chemin} refusé :\n- " + "\n- ".join(err))
+    return m
+
+
+def rubrique(m, skill):
+    """Rubrique du rapport : la note, puis ses sources numérotées."""
+    blocs = [{"type": "texte", "texte": p.strip()} for p in re.split(r"\n\s*\n", m["texte"]) if p.strip()]
+    blocs.append({"type": "texte", "texte": "<b>Sources</b>"})
+    blocs.append({"type": "liste", "elements": [f"[{i}] {s['titre']}, {s['date']} — {s['url']}"
+                                                for i, s in enumerate(m["sources"], 1)]})
+    blocs.append({"type": "texte", "texte": "Note de contexte rédigée à partir des sources citées. Elle n'entre pas "
+                                            "dans le calcul : les chiffres du bien viennent du moteur."})
+    return {"titre": CONSIGNES[skill][0], "blocs": blocs}
+
+
+def demander(skill, secteur, bien=None, timeout=240):
+    cle, url, modele = X.configuration()
+    corps = {"model": modele, "temperature": 0, "response_format": {"type": "json_object"},
+             "messages": [{"role": "user", "content": consigne(skill, secteur, bien)}],
+             **(X.options("IMMO_LLM_OPTIONS_MARCHE") if os.environ.get("IMMO_LLM_OPTIONS_MARCHE") else X.options())}
+    req = urllib.request.Request(url, data=json.dumps(corps).encode(),
+                                 headers={"Authorization": f"Bearer {cle}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        rep = json.load(r)
+    txt = rep["choices"][0]["message"]["content"]
+    mt = re.search(r"\{.*\}", txt, re.S)
+    m = json.loads(mt.group(0) if mt else txt)
+    err = valider(m)
+    if err:
+        raise ValueError("note refusée :\n- " + "\n- ".join(err))
+    return m
+
+
+def chemin(dossier_json, sortie, cle=None):
+    """marche.json : chemin donné dans le dossier, sinon à côté du dossier, sinon dans la sortie."""
+    base = os.path.dirname(os.path.abspath(dossier_json))
+    for c in ([os.path.join(base, cle)] if cle else []) + [os.path.join(base, "marche.json"), os.path.join(sortie, "marche.json")]:
+        if os.path.exists(c):
+            return c
+    return None
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Étude de marché sourcée (modèle configuré par l'utilisateur)")
+    ap.add_argument("--skill", choices=list(CONSIGNES), required=True)
+    ap.add_argument("--commune", required=True, help="commune ou quartier du bien")
+    ap.add_argument("--type", help="type de bien, pour le contexte")
+    ap.add_argument("--surface", type=float)
+    ap.add_argument("--sortie", default="marche.json")
+    ap.add_argument("--consigne-seule", action="store_true")
+    a = ap.parse_args(argv)
+    bien = {"type": a.type, "surface": a.surface}
+    if a.consigne_seule or not os.environ.get("IMMO_LLM_API_KEY"):
+        if not a.consigne_seule:
+            print("Aucune clé (IMMO_LLM_API_KEY) : rien n'est demandé. Voici la consigne, à suivre dans Claude ou "
+                  "ChatGPT avec la recherche web.\n")
+        print(consigne(a.skill, a.commune, bien))
+        return
+    try:
+        m = demander(a.skill, a.commune, bien)
+    except (X.ConfigurationManquante, ValueError) as e:
+        sys.exit(str(e))
+    with open(a.sortie, "w", encoding="utf-8") as f:
+        json.dump(m, f, ensure_ascii=False, indent=1)
+    print(f"Note de marché : {len(m['sources'])} source(s) → {a.sortie}")
+
+
+if __name__ == "__main__":
+    main()

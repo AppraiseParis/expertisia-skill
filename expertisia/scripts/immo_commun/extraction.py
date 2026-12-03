@@ -5,8 +5,12 @@ Deux façons de lire, selon l'endroit où tourne le skill :
 1. Dans Claude ou ChatGPT : le modèle de l'abonnement lit lui-même les pièces, en suivant
    `consigne()` (même liste de champs, même règle de citation). Rien à configurer.
 2. En ligne de commande : `python -m immo_commun.extraction pieces/*.pdf --fiche fiche.yaml`
-   appelle un modèle par une API compatible OpenAI. La clé est facultative et se pose dans
-   l'environnement (IMMO_LLM_API_KEY) ; sans clé, la commande prépare seulement le texte.
+   appelle le modèle de votre choix par une API compatible « chat completions ». Trois variables
+   d'environnement, à poser vous-même : IMMO_LLM_API_KEY (la clé), IMMO_LLM_URL (l'adresse de
+   l'API) et IMMO_LLM_MODELE (le modèle). Aucune valeur par défaut : sans clé, la commande
+   prépare seulement le texte ; avec une clé mais sans adresse ou sans modèle, elle s'arrête
+   avec un message et n'appelle rien. IMMO_LLM_OPTIONS (objet JSON, facultatif) ajoute au corps
+   de la requête les paramètres propres au fournisseur choisi.
 
 Règle commune, non négociable : le modèle COLLECTE et CITE. Il ne donne jamais de valeur,
 de loyer ou de coût de travaux estimés ; les nombres de l'avis sortent du calcul.
@@ -22,8 +26,7 @@ import sys
 import unicodedata
 import urllib.request
 
-URL_DEFAUT = "https://openrouter.ai/api/v1/chat/completions"
-MODELE_DEFAUT = "google/gemini-3.5-flash-lite"
+VARIABLES = ("IMMO_LLM_API_KEY", "IMMO_LLM_URL", "IMMO_LLM_MODELE")
 
 
 def texte_pdf(chemin):
@@ -106,13 +109,48 @@ def verifier_citations(resultat, pieces):
     return resultat
 
 
-def appeler(messages, modele=None, url=None, cle=None, timeout=180):
-    cle = cle or os.environ.get("IMMO_LLM_API_KEY") or os.environ.get("OPENROUTER_API_KEY")
+class ConfigurationManquante(RuntimeError):
+    pass
+
+
+def options(variable="IMMO_LLM_OPTIONS"):
+    """Paramètres propres au fournisseur choisi (objet JSON dans la variable), ajoutés tels quels
+    au corps de la requête : recherche web, politique de conservation des données, etc."""
+    if not variable.startswith("IMMO_LLM_"):
+        raise ValueError("seules les variables IMMO_LLM_* sont lues")
+    o = os.environ.get(variable)
+    if not o:
+        return {}
+    try:
+        d = json.loads(o)
+    except ValueError as e:
+        raise ConfigurationManquante(f"{variable} n'est pas un JSON valide ({e})")
+    if not isinstance(d, dict):
+        raise ConfigurationManquante(f"{variable} doit être un objet JSON")
+    return d
+
+
+def configuration(modele=None, url=None, cle=None):
+    """(clé, adresse, modèle) lus des arguments puis de l'environnement ; rien n'est deviné."""
+    cle = cle or os.environ.get("IMMO_LLM_API_KEY")
     if not cle:
-        raise RuntimeError("Aucune clé d'API (IMMO_LLM_API_KEY). Dans Claude ou ChatGPT, laissez le modèle lire les pièces.")
-    corps = {"model": modele or os.environ.get("IMMO_LLM_MODELE", MODELE_DEFAUT), "messages": messages,
-             "temperature": 0, "response_format": {"type": "json_object"}}
-    req = urllib.request.Request(url or os.environ.get("IMMO_LLM_URL", URL_DEFAUT),
+        raise ConfigurationManquante("Aucune clé d'API (IMMO_LLM_API_KEY). Dans Claude ou ChatGPT, laissez le "
+                                     "modèle de la conversation lire les pièces.")
+    url = url or os.environ.get("IMMO_LLM_URL")
+    modele = modele or os.environ.get("IMMO_LLM_MODELE")
+    manque = [n for n, v in (("IMMO_LLM_URL", url), ("IMMO_LLM_MODELE", modele)) if not v]
+    if manque:
+        raise ConfigurationManquante("Clé posée mais configuration incomplète : renseignez " + " et ".join(manque)
+                                     + " (adresse de l'API compatible « chat completions » et nom du modèle). "
+                                       "Aucun appel n'a été fait.")
+    return cle, url, modele
+
+
+def appeler(messages, modele=None, url=None, cle=None, timeout=180):
+    cle, url, modele = configuration(modele, url, cle)
+    corps = {"model": modele, "messages": messages,
+             "temperature": 0, "response_format": {"type": "json_object"}, **options()}
+    req = urllib.request.Request(url,
                                  data=json.dumps(corps).encode(),
                                  headers={"Authorization": f"Bearer {cle}", "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -152,7 +190,12 @@ def main(argv=None):
     import yaml
     with open(a.fiche, encoding="utf-8") as f:
         fiche = yaml.safe_load(f)
-    if a.consigne_seule or not (os.environ.get("IMMO_LLM_API_KEY") or os.environ.get("OPENROUTER_API_KEY")):
+    if not a.consigne_seule and os.environ.get("IMMO_LLM_API_KEY"):
+        try:
+            configuration()
+        except ConfigurationManquante as e:
+            sys.exit(str(e))
+    if a.consigne_seule or not os.environ.get("IMMO_LLM_API_KEY"):
         print(consigne(fiche))
         for p in charger_pieces(a.pieces):
             print(f"\n=== {p['doc']} ===\n{(p.get('texte') or '(image ou scan)')[:3000]}")

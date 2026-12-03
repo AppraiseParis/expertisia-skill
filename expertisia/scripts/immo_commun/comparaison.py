@@ -141,11 +141,14 @@ def evaluer(bien, comps, b, date_valeur=None):
     idx = P.get("indexation", {})
     taux = bien.get("indexation_annuelle")
     if taux is None:
-        mes = D.tendance_annuelle(ventes)
+        marche = comps.get("contexte_ventes")
+        mes = comps.get("tendance_marche") if marche is not None else D.tendance_annuelle(ventes)
         lo, hi = idx.get("plage", [-0.10, 0.10])
         if mes is not None:
             taux = max(lo, min(hi, mes))
-            det.append(f"Indexation : tendance mesurée sur les {len(ventes)} ventes retenues, {taux*100:+.2f} %/an")
+            src = (f"les {len(marche)} ventes du marché local (rayon {comps.get('rayon_utilise_m')} m)"
+                   if marche is not None else f"les {len(ventes)} ventes retenues")
+            det.append(f"Indexation : tendance mesurée sur {src}, {taux*100:+.2f} %/an")
         else:
             taux = idx.get("valeur", 0)
             det.append(f"Indexation : {taux*100:+.2f} %/an (valeur du barème, trop peu de ventes pour la mesurer)")
@@ -154,7 +157,7 @@ def evaluer(bien, comps, b, date_valeur=None):
     D.indexer(ventes, taux, date_valeur)
     st = D.statistiques(ventes, "prix_m2_indexe")
     base = st["mediane"]
-    det.append(f"Médiane des {st['n']} ventes, ramenées au {date_valeur} : {base:,} €/m² "
+    det.append(f"Médiane des {st['n']} ventes retenues, ramenées au {date_valeur} : {base:,} €/m² "
                f"(Q1 {st['q1']:,} · Q3 {st['q3']:,})".replace(",", " "))
     zone, zone_src = tension(bien, base, b)
     sel = selections_auto(bien, b)
@@ -188,8 +191,45 @@ def evaluer(bien, comps, b, date_valeur=None):
         "surface_ponderee": round(surface_ponderee, 2), "travaux": travaux, "zone": zone, "zone_source": zone_src,
         "indexation": taux, "stats": st, "dispersion": round(disp, 3) if disp is not None else None,
         "comparables": ventes, "ecartees": comps.get("ecartees", []), "rayon_m": comps.get("rayon_utilise_m"),
+        "selection": {k: comps.get(k) for k in ("densite", "densite_source", "criteres", "elargissements", "choix",
+                                                 "insuffisant")},
+        "marche": marche_local(comps),
         "date_valeur": date_valeur, "detail": det,
     }
+
+
+def marche_local(comps):
+    """Contexte de marché : toutes les ventes du rayon (hors prix aberrants), pas seulement la sélection."""
+    c = comps.get("contexte")
+    if not c:
+        return None
+    st = D.statistiques([{"prix_m2": x} for x in c["prix_m2"]])
+    return {"n": c["n"], "n_hors_aberrants": c["n_hors_aberrants"], "rayon_m": c["rayon_m"], "periode": c["periode"],
+            "stats": st}
+
+
+def tableau_selection(ventes, n=15):
+    """Comparables retenus, numérotés comme sur la carte, avec leur score et la raison du choix."""
+    lignes = [[str(i), v["date"], v["adresse"][:40], f"{v['surface']:.0f}", str(v.get("pieces") or ""),
+               f"{v.get('prix_m2_indexe', v['prix_m2']):,}".replace(",", " "), f"{v.get('distance_m', '')}",
+               f"{v['score']:.0f}" if v.get("score") is not None else "—", v.get("motif", "")]
+              for i, v in enumerate(ventes[:n], 1)]
+    brut = [[v["id_mutation"], v["date"], v["adresse"], v["surface"], v.get("pieces"), v["prix"], v["prix_m2"],
+             v.get("prix_m2_indexe"), v.get("distance_m"), v.get("score"), v.get("motif")] for v in ventes]
+    return {"type": "tableau", "colonnes": ["N°", "Date", "Adresse", "m²", "P.", "€/m² indexé", "Dist. m", "Score", "Pourquoi"],
+            "lignes": lignes, "brut": brut, "largeurs": [0.05, 0.115, 0.215, 0.05, 0.04, 0.09, 0.065, 0.07, 0.305],
+            "note": "Score de similarité sur 100 (proximité, récence, surface, pièces ; étage s'il est connu), "
+                    "poids et seuils dans le barème. Source : DVF (DGFiP), DVF géolocalisées, data.gouv.fr."}
+
+
+def tableau_ecartees(ecartees, n=20):
+    """Ventes proches non retenues, avec leur motif ; celles écartées par l'expert d'abord."""
+    return {"type": "tableau", "colonnes": ["Mutation", "Date", "Adresse", "€/m²", "Motif"],
+            "lignes": [[str(e["id_mutation"])[:14], e["date"], e["adresse"][:36], f"{e['prix_m2']:,}".replace(",", " "),
+                        e["motif"]] for e in ecartees[:n]],
+            "largeurs": [0.15, 0.115, 0.26, 0.08, 0.395],
+            "note": f"{len(ecartees)} vente(s) proche(s) non retenue(s)" + (f", les {n} premières affichées" if len(ecartees) > n else "")
+                    + " : aucune ne disparaît sans explication."}
 
 
 def fourchette(valeur, ecart):

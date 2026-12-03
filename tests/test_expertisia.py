@@ -11,8 +11,11 @@ sys.path.insert(0, ICI)
 from fixtures import LAT, LON, fabriquer  # noqa: E402
 
 
-def lancer(dossier):
+def lancer(dossier, marche=None):
     tmp = tempfile.mkdtemp()
+    if marche is not None:
+        with open(os.path.join(tmp, "marche.json"), "w", encoding="utf-8") as f:
+            json.dump(marche, f)
     dossier.setdefault("dvf_csv", [fabriquer(os.path.join(tmp, "dvf.csv"))])
     p = os.path.join(tmp, "dossier.json")
     with open(p, "w", encoding="utf-8") as f:
@@ -26,6 +29,8 @@ def lancer(dossier):
             res = json.load(f)
         with open(os.path.join(tmp, "s", "comparables.json"), encoding="utf-8") as f:
             res["_comparables"] = json.load(f)
+        with open(os.path.join(tmp, "s", "rapport.json"), encoding="utf-8") as f:
+            res["_rapport"] = json.load(f)
     return r, res
 
 
@@ -36,7 +41,38 @@ def base(**bien):
     return {"mission": {"finalite": "vente", "date_valeur": "2026-01-15", "visite": "complete"}, "bien": b}
 
 
+NOTE = {"texte": "Les prix ont reculé de 2 % sur un an [1].",
+        "sources": [{"titre": "Note de conjoncture", "url": "https://exemple.org/a", "date": "2026-10"}]}
+
+
 class TestExpertise(unittest.TestCase):
+    def test_selection_des_comparables(self):
+        _, r = lancer(base())
+        c = r["_comparables"]
+        self.assertGreaterEqual(len(c["retenues"]), 10)
+        self.assertLessEqual(len(c["retenues"]), 15)
+        self.assertTrue(all("score" in v and v["motif"] for v in c["retenues"]))
+        self.assertIn("Pourquoi", r["_rapport"]["sections"]["annexe_comparables"]["blocs"][0]["colonnes"])
+
+    def test_exclusion_par_l_expert(self):
+        _, r = lancer(base())
+        ex = r["_comparables"]["retenues"][0]["id_mutation"]
+        d = base()
+        d["comparables_choix"] = {"exclure": {ex: ""}}
+        p, _ = lancer(d)
+        self.assertNotEqual(p.returncode, 0, "exclusion sans motif refusée")
+        d["comparables_choix"] = {"exclure": {ex: "vente entre apparentés (acte consulté)"}}
+        _, r2 = lancer(d)
+        self.assertNotIn(ex, [v["id_mutation"] for v in r2["_comparables"]["retenues"]])
+
+    def test_etude_de_marche(self):
+        _, sans = lancer(base())
+        self.assertNotIn("analyse_marche", sans["_rapport"]["sections"])
+        _, avec = lancer(base(), NOTE)
+        self.assertEqual(avec["_rapport"]["sections"]["analyse_marche"]["titre"], "Analyse du marché")
+        r, _ = lancer(base(), {**NOTE, "sources": []})
+        self.assertNotEqual(r.returncode, 0, "note sans source refusée")
+
     def test_deterministe(self):
         _, a = lancer(base())
         _, b = lancer(base())
