@@ -213,3 +213,94 @@ sources:
     priorite: 1
     fraicheur_mois: 12
     consigne: Relever le prix moyen des terres et prés libres et loués de la petite région agricole du bien.
+
+  # Ajouts du 03/12/2026 (adresses contrôlées le jour même).
+  - nom: Chambre interdépartementale des notaires de Lyon (Ain, Loire, Rhône)
+    url: https://cin-lyon.notaires.fr/
+    themes: [prix, delais_negociation]
+    portee: {departements: ["01", "42", "69"]}
+    skills: [expertisia, avm, renta]
+    types: [appartement, maison]
+    priorite: 1
+    fraicheur_mois: 12
+    consigne: Lire le dernier bilan ou communiqué sur le marché immobilier ; relever les prix au m² et leur évolution sur un an pour la commune ou le secteur du bien.
+
+  - nom: Chambre des notaires de la Gironde
+    url: https://chambre-gironde.notaires.fr/
+    themes: [prix, delais_negociation]
+    portee: {departements: ["33"]}
+    skills: [expertisia, avm, renta]
+    types: [appartement, maison]
+    priorite: 1
+    fraicheur_mois: 12
+    consigne: Lire le dernier bilan annuel du marché girondin ; relever prix et volumes de la commune ou du secteur du bien.
+
+  - nom: ANIL, réseau des ADIL départementales
+    url: https://www.anil.org/lanil-et-les-adil/votre-adil/
+    themes: [loyers, prix]
+    portee: national
+    skills: [expertisia, avm, renta]
+    types: [appartement, maison]
+    priorite: 2
+    fraicheur_mois: 12
+    consigne: Trouver l'ADIL du département du bien et lire son observatoire (loyers, accession, conjoncture locale) ; certaines ADIL n'en publient pas, le dire alors.
+
+  - nom: Banque de France, taux d'usure
+    url: https://www.banque-france.fr/fr/publications-et-statistiques/statistiques
+    themes: [taux_credit]
+    portee: national
+    skills: [expertisia, avm, renta]
+    types: [tous]
+    priorite: 1
+    fraicheur_mois: 3
+    consigne: Ouvrir la page « Taux d'usure » du trimestre en cours ; relever les seuils des prêts immobiliers par durée (moins de 10 ans, 10 à 20 ans, 20 ans et plus).
+
+  - nom: Banque de France, panorama des prêts à l'habitat des ménages
+    url: https://www.banque-france.fr/fr/publications-et-statistiques/statistiques
+    themes: [taux_credit]
+    portee: national
+    skills: [expertisia, avm, renta]
+    types: [appartement, maison]
+    priorite: 2
+    fraicheur_mois: 3
+    consigne: Ouvrir le dernier « Panorama des prêts à l'habitat des ménages » ; relever le taux moyen par tranche de durée initiale et la durée moyenne des prêts.
+
+  - nom: SDES, permis de construire et mises en chantier (Sitadel)
+    url: https://www.statistiques.developpement-durable.gouv.fr/donnees-des-permis-de-construire-et-autres-autorisations-durbanisme
+    themes: [projets_urbains]
+    portee: national
+    skills: [expertisia, avm, renta]
+    types: [appartement, maison, terrain, immeuble]
+    priorite: 2
+    fraicheur_mois: 3
+    consigne: Relever les logements autorisés et commencés sur douze mois dans la commune ou le département du bien, et leur évolution ; signaler une opération importante à proximité.
+
+  - nom: SDES, enquête sur le prix des terrains à bâtir (EPTB)
+    url: https://www.statistiques.developpement-durable.gouv.fr/enquete-sur-le-prix-des-terrains-batir-eptb
+    themes: [prix]
+    portee: national
+    skills: [expertisia, avm]
+    types: [terrain, maison]
+    priorite: 2
+    fraicheur_mois: 18
+    consigne: Relever le prix moyen au m² et la surface moyenne des terrains achetés pour une maison individuelle dans la région ou le département du bien, avec l'année de l'enquête.
+
+  - nom: Logements vacants du parc privé (LOVAC)
+    url: https://www.data.gouv.fr/datasets/logements-vacants-du-parc-prive-par-commune-departement-region-france-de-2020-a-2026
+    themes: [loyers, demographie]
+    portee: national
+    skills: [expertisia, avm, renta]
+    types: [appartement, maison, immeuble]
+    priorite: 2
+    fraicheur_mois: 12
+    consigne: Relever pour la commune le nombre de logements vacants et la part vacante depuis plus de deux ans, et leur évolution ; c'est un indice de tension, pas une donnée sur le bien.
+
+  - nom: Observatoire de l'immobilier d'entreprise de Bordeaux Métropole (OIEB, a'urba)
+    url: https://www.aurba.org/?s=OIEB
+    themes: [immobilier_entreprise]
+    portee: {departements: ["33"]}
+    skills: [expertisia]
+    types: [bureaux, commerce]
+    priorite: 1
+    fraicheur_mois: 12
+    consigne: Lire les derniers « chiffres clés » de l'OIEB ; relever demande placée, offre disponible, loyers et taux de rendement prime du secteur du bien.

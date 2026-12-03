@@ -182,8 +182,10 @@ En ligne de commande, depuis `scripts/` :
 python -m immo_commun.marche --skill expertisia --commune "Paris 11e" --sortie ../marche.json
 ```
 
-Les sources à lire d'abord sont dans `marche/sources.yaml` : notaires, INSEE, Banque de France,
-observatoires des loyers, projets urbains, avec pour chacune sa portée (nationale ou liste de
+Les sources à lire d'abord sont dans `marche/sources.yaml` : notaires (nationaux et chambres
+régionales de Paris, Lyon, Marseille et Bordeaux), INSEE, Banque de France (taux moyens par durée,
+taux d'usure), courtiers, ADIL et observatoires des loyers, logements vacants, permis de construire,
+prix des terrains à bâtir, observatoires de l'immobilier d'entreprise, projets urbains, avec pour chacune sa portée (nationale ou liste de
 départements), les skills et types de biens concernés, une priorité, une fraîcheur maximale et une
 consigne de lecture. L'assistant les lit dans l'ordre et signale ce qu'il a trouvé ailleurs ; la
 commande en ligne les transmet au modèle de la même façon (`--insee` pour retenir les sources
