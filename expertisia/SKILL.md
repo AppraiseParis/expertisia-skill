@@ -28,7 +28,7 @@ les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mette
 | Maison | comparaison directe (DVF) | capitalisation, sol + construction, actualisation des flux sans poids | couvert |
 | Immeuble de rapport (en bloc) | capitalisation du revenu net de l'état locatif (ou actualisation des flux, au choix de l'expert) | comparaison d'immeubles entiers, contrôle par la découpe, actualisation des flux | couvert |
 | Terrain à bâtir | comparaison des terrains à bâtir (DVF) ; compte à rebours promoteur dès qu'une surface de plancher est saisie | l'autre méthode, sans poids | couvert |
-| Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative | droit au bail, actualisation des flux | à venir (lot 4) |
+| Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative de renouvellement (surfaces pondérées, six cas selon le bail) | comparaison de murs, taux d'effort, actualisation des flux ; droit au bail et indemnité d'éviction chiffrés à part | couvert |
 | Bureaux | capitalisation du loyer | comparaison, actualisation des flux | à venir (lot 5) |
 | Hôtel (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
 | EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
@@ -124,6 +124,20 @@ du surplus. Pour le compte à rebours, s'il y a un projet : surface de plancher,
 neuf (€/m² habitable TTC), coût de construction (€/m² de plancher), rendement, honoraires, frais
 généraux, marge, taxes d'urbanisme et frais d'acquisition. Le tout va dans `"terrain": {…}`
 (modèle : `exemples/dossier-terrain.json`). Aucun de ces prix ni taux ne vient de vous.
+
+Pour des **murs de commerce, un local d'activité ou un entrepôt**, demandez d'abord le format
+(boutique, moyenne, grand, centre, retail, entrepot, activite). Ensuite, d'après les plans, les
+surfaces de chaque zone et leur coefficient (fourchettes usuelles dans `scripts/moteurs/commerce.py` ;
+un coefficient hors fourchette demande une justification). Puis la valeur locative de 1re zone
+(€/m² pondéré/an), le taux de capitalisation et l'occupation. Pour un local libre, demandez le
+secteur (actif : droit d'entrée éventuel ; secondaire : mois de vacance). Pour un local occupé, lisez
+dans le bail le loyer, la durée restante, l'indexation, la destination et l'échéance. Si le loyer est
+sous la valeur locative, l'expert dit si le déplafonnement est probable et si le bail écarte
+l'étalement de la hausse. En recoupement : prix de murs au m² pondéré, chiffre d'affaires du preneur.
+Le droit au bail ou l'indemnité d'éviction se demandent dans `"droit_au_bail": {"mode": "droit_bail" |
+"perte" | "transfert", "coef": …}` ; ils restent à part de la valeur. Le tout va dans
+`"commerce": {…}` (modèle : `exemples/dossier-commerce.json`). Aucune valeur locative, aucun taux ni
+aucun coefficient ne vient de vous.
 
 Les poids des méthodes suivent l'occupation (`bareme/ponderation.yaml` : 80/20 pour un bien libre,
 plage admise jusqu'à 90/10) ; l'expert peut les changer

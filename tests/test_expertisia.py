@@ -261,7 +261,7 @@ class TestExpertise(unittest.TestCase):
         r, _ = lancer(d)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("type de bien manquant", r.stderr)
-        self.assertIn("à venir : commerce, bureaux", r.stderr)
+        self.assertIn("à venir : bureaux, hotel", r.stderr)
         r, _ = lancer(base(type="péniche"))
         self.assertIn("non reconnu", r.stderr)
 
@@ -424,6 +424,81 @@ class TestExpertise(unittest.TestCase):
         _, r = lancer(self.terrain(cout_construction_m2=6000))
         self.assertEqual(r["valeur_retenue"], 462000, "bilan négatif : la comparaison seule")
         self.assertIsNone(next((x for x in r["methodes"] if x["id"] == "compte_a_rebours"), None))
+
+    # ── lot 4 : murs de commerce, local d'activité, entrepôt ────────────────
+    def commerce(self):
+        with open(os.path.join(SKILL, "exemples", "dossier-commerce.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        d["bien"].update(lat=LAT, lon=LON, code_commune="75111")
+        d["donnees_publiques"] = {}
+        return d
+
+    def test_commerce_parite_application(self):
+        # calculerMursCommerce de l'application, mêmes saisies (node, 03/12/2026) : 1 103 263 €, murs comparables
+        # 1 021 500 €, score 85, indemnité d'éviction (perte du fonds) 290 000 €.
+        _, r = lancer(self.commerce())
+        self.assertEqual(r["valeur_retenue"], 1103263)
+        self.assertEqual((r["chiffres"]["valeur_comparaison"], r["fiabilite"]), (1021500, 85))
+        self.assertEqual(r["chiffres"]["cas"], "local occupé, loyer supérieur à la valeur locative")
+        ev = r["chiffres"]["droit_au_bail"]
+        self.assertEqual((ev["droit_bail"], ev["total"]), (131400, 290000))
+        m = {x["id"]: x for x in r["methodes"]}
+        self.assertEqual((m["capitalisation"]["poids"], m["dcf"]["poids"], m["comparaison"]["poids"]), (1.0, 0.0, 0.0))
+        blocs = r["_rapport"]["sections"]["methodologie"]["blocs"]
+        self.assertTrue(any("sans effet sur la valeur des murs" in b.get("texte", "") for b in blocs))
+
+    def test_commerce_six_cas(self):
+        d = self.commerce()
+        c = d["commerce"]
+        del c["droit_au_bail"]
+        c["loyer"] = 48000
+        r, _ = lancer(d)
+        self.assertIn("déplafonnement est probable", r.stderr, "loyer sous la valeur locative : l'expert tranche")
+        c.update(deplafonnement=False)
+        _, r = lancer(d)
+        self.assertEqual(r["chiffres"]["cas"], "local occupé, loyer inférieur, plafonné")
+        self.assertEqual(r["methodes"][0]["valeur"], round(48000 / 0.065))
+        c.update(deplafonnement=True)
+        _, r = lancer(d)
+        self.assertEqual(r["chiffres"]["cas"], "local occupé, loyer inférieur, déplafonnement probable")
+        self.assertTrue(any("L.145-34" in x for x in r["_rapport"]["sections"]["reserves"]["blocs"][0]["elements"]))
+        c.update(loyer=69000)
+        _, r = lancer(d)
+        self.assertEqual(r["chiffres"]["cas"], "local occupé, loyer proche de la valeur locative")
+        c.update(occupation="libre", secteur="secondaire")
+        r, _ = lancer(d)
+        self.assertIn("vacance attendue", r.stderr)
+        c.update(vacance_mois=6)
+        _, r = lancer(d)
+        self.assertEqual(r["chiffres"]["cas"], "local libre, secteur secondaire")
+        c.update(secteur="actif")
+        _, r = lancer(d)
+        self.assertEqual(r["chiffres"]["cas"], "local libre, secteur actif")
+
+    def test_commerce_saisies_et_coefficients(self):
+        d = self.commerce()
+        del d["commerce"]["valeur_locative_m2"]
+        r, _ = lancer(d)
+        self.assertIn("valeur locative de 1re zone", r.stderr)
+        d = self.commerce()
+        del d["commerce"]["zones"]["z2"]["coef"]
+        r, _ = lancer(d)
+        self.assertIn("coefficient de pondération de la zone « Zone 2 »", r.stderr)
+        d = self.commerce()
+        d["commerce"]["zones"]["z2"]["coef"] = 1.2
+        r, _ = lancer(d)
+        self.assertIn("sort de la fourchette usuelle", r.stderr)
+        d["commerce"]["zones"]["z2"]["justification"] = "vitrine sur deux rues, profondeur faible"
+        _, r = lancer(d)
+        self.assertIn("+0 : 1 coefficient(s) hors fourchette", " ".join(r["fiabilite_detail"]))
+        d = self.commerce()
+        del d["commerce"]["droit_au_bail"]["fonds"]
+        r, _ = lancer(d)
+        self.assertIn("valeur du fonds de commerce", r.stderr)
+        d = self.commerce()
+        d["commerce"]["format"] = "entrepot"
+        r, _ = lancer(d)
+        self.assertIn("inconnue(s) pour le format entrepot", r.stderr)
 
     def test_controle_piece_principale(self):
         d = base()
