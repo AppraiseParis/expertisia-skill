@@ -1,0 +1,35 @@
+{
+  "titre": "Rapport d'expertise en valeur vénale",
+  "mission": {
+    "reference": "EX-2026-005",
+    "mandant": "Foncière (exemple)",
+    "finalite": "vente",
+    "date_valeur": "2026-11-30",
+    "norme": "charte_fr",
+    "visite": "partielle",
+    "date_visite": "2026-11-21"
+  },
+  "bien": {
+    "adresse": "40 avenue de la République, 75011 Paris",
+    "type": "bureaux",
+    "surface": 850
+  },
+  "bureaux": {
+    "loyer_m2": 300,
+    "taux": 6,
+    "base_taux": "acte_en_main",
+    "droits": 7.5,
+    "occupation": "occupe",
+    "loyer": 290000,
+    "annees": 5.5,
+    "indexation": 1.8,
+    "franchise_restante_mois": 2,
+    "prix_m2": 4200
+  },
+  "dcf": {"mode": "recoupement", "duree": 9, "taux_actualisation": 6.5, "taux_sortie": 5.5,
+          "croissance": 1.5, "frais_cession": 2, "provision_travaux": 2},
+  "droit": {"type": "pleine_propriete"},
+  "sources": {
+    "bureaux.loyer": {"doc": "bail-bureaux.pdf", "page": 4, "citation": "loyer annuel de deux cent quatre-vingt-dix mille euros hors taxes et hors charges"}
+  }
+}

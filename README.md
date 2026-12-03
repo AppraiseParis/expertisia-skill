@@ -49,7 +49,7 @@ Un coefficient sorti de sa plage est refusé s'il n'est pas justifié par écrit
 | Immeuble de rapport (en bloc) | capitalisation du revenu net de l'état locatif (ou actualisation des flux, au choix de l'expert) | comparaison d'immeubles entiers, contrôle par la découpe, actualisation des flux | couvert |
 | Terrain à bâtir | comparaison des terrains à bâtir (DVF) ; compte à rebours promoteur dès qu'une surface de plancher est saisie | l'autre méthode, sans poids | couvert |
 | Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative de renouvellement (surfaces pondérées, six cas selon le bail) | comparaison de murs, taux d'effort, actualisation des flux ; droit au bail et indemnité d'éviction chiffrés à part | couvert |
-| Bureaux | capitalisation du loyer | comparaison, actualisation des flux | à venir (lot 5) |
+| Bureaux | capitalisation du loyer de marché, corrigée du surloyer ou sous-loyer jusqu'à l'échéance | comparaison, actualisation des flux | couvert |
 | Hôtel (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
 | EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
 | Bien d'exception | comparaison élargie | sol + construction | à venir (lot 7) |
@@ -77,6 +77,10 @@ Les murs s'évaluent par le revenu (`scripts/moteurs/commerce.py`). Le revenu re
 - local occupé à un loyer inférieur et plafonné.
 
 Trois recoupements restent sans poids : le prix de murs comparables, le taux d'effort de l'exploitant pour les moyennes et grandes surfaces, et l'actualisation des flux. Le droit au bail et l'indemnité d'éviction (C. com. L.145-14 : perte ou transfert du fonds, remploi, trouble commercial, déménagement) sont chiffrés à part et ne modifient pas la valeur des murs. L'expert saisit la valeur locative de 1re zone, les coefficients, le taux et le coefficient de situation. Parité vérifiée à l'euro près avec l'application sur six dossiers, un par cas.
+
+## Bureaux
+
+Les bureaux ne relèvent pas du plafonnement : on capitalise le loyer de marché (`scripts/moteurs/bureaux.py`), places de stationnement comprises. Pour des locaux occupés, on corrige ensuite de l'écart entre le loyer en place et ce loyer jusqu'à l'échéance. Cet écart, surloyer ou sous-loyer, est indexé et actualisé, et la franchise restant à courir est déduite. Pour des locaux libres, on déduit la vacance et la franchise à consentir. La valeur est donnée hors droits. Un taux « acte en main » se ramène hors droits avec les droits et frais que l'expert saisit. La comparaison avec des ventes de bureaux et l'actualisation des flux servent de recoupement. Parité vérifiée à l'euro près avec l'application sur cinq dossiers.
 
 ## La pondération des méthodes
 

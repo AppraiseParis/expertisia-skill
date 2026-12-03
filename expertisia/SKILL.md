@@ -29,7 +29,7 @@ les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mette
 | Immeuble de rapport (en bloc) | capitalisation du revenu net de l'état locatif (ou actualisation des flux, au choix de l'expert) | comparaison d'immeubles entiers, contrôle par la découpe, actualisation des flux | couvert |
 | Terrain à bâtir | comparaison des terrains à bâtir (DVF) ; compte à rebours promoteur dès qu'une surface de plancher est saisie | l'autre méthode, sans poids | couvert |
 | Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative de renouvellement (surfaces pondérées, six cas selon le bail) | comparaison de murs, taux d'effort, actualisation des flux ; droit au bail et indemnité d'éviction chiffrés à part | couvert |
-| Bureaux | capitalisation du loyer | comparaison, actualisation des flux | à venir (lot 5) |
+| Bureaux | capitalisation du loyer de marché, corrigée du surloyer ou sous-loyer jusqu'à l'échéance | comparaison, actualisation des flux | couvert |
 | Hôtel (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
 | EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
 | Bien d'exception | comparaison élargie | sol + construction | à venir (lot 7) |
@@ -138,6 +138,14 @@ Le droit au bail ou l'indemnité d'éviction se demandent dans `"droit_au_bail":
 "perte" | "transfert", "coef": …}` ; ils restent à part de la valeur. Le tout va dans
 `"commerce": {…}` (modèle : `exemples/dossier-commerce.json`). Aucune valeur locative, aucun taux ni
 aucun coefficient ne vient de vous.
+
+Pour des **bureaux**, la surface est la surface utile (`bien.surface`). Demandez à l'expert le
+loyer de marché (€/m²/an) et, s'il y a des places de stationnement, leur nombre et leur loyer. Demandez
+aussi le taux de capitalisation, en précisant s'il est hors droits ou acte en main (il faut alors les
+droits et frais en %), et l'occupation. Pour des locaux libres : vacance et franchise à consentir, en
+mois. Pour des locaux occupés, d'après le bail : loyer en place, durée restante, indexation (ILAT),
+franchise restant à courir. En recoupement : prix de vente au m² de bureaux comparables. Le tout va
+dans `"bureaux": {…}` (modèle : `exemples/dossier-bureaux.json`).
 
 Les poids des méthodes suivent l'occupation (`bareme/ponderation.yaml` : 80/20 pour un bien libre,
 plage admise jusqu'à 90/10) ; l'expert peut les changer

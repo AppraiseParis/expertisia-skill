@@ -157,7 +157,7 @@ class TestExpertise(unittest.TestCase):
         self.assertEqual(dict(r3["_rapport"]["sections"]["designation"]["blocs"][0]["paires"])["DPE"], "E")
 
     def test_type_non_couvert(self):
-        r, _ = lancer(base(type="bureaux"))
+        r, _ = lancer(base(type="hotel"))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("non couvert par cette version", r.stderr)
         _, ok = lancer(base(type="duplex"))
@@ -261,7 +261,7 @@ class TestExpertise(unittest.TestCase):
         r, _ = lancer(d)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("type de bien manquant", r.stderr)
-        self.assertIn("à venir : bureaux, hotel", r.stderr)
+        self.assertIn("à venir : hotel, exploitation", r.stderr)
         r, _ = lancer(base(type="péniche"))
         self.assertIn("non reconnu", r.stderr)
 
@@ -499,6 +499,47 @@ class TestExpertise(unittest.TestCase):
         d["commerce"]["format"] = "entrepot"
         r, _ = lancer(d)
         self.assertIn("inconnue(s) pour le format entrepot", r.stderr)
+
+    # ── lot 5 : bureaux ─────────────────────────────────────────────────────
+    def bureaux(self):
+        with open(os.path.join(SKILL, "exemples", "dossier-bureaux.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        d["bien"].update(lat=LAT, lon=LON, code_commune="75111")
+        d["donnees_publiques"] = {}
+        return d
+
+    def test_bureaux_parite_application(self):
+        # calculerBureaux de l'application, mêmes saisies (node, 03/12/2026) : 4 074 151 €, comparaison 3 570 000 €, score 70.
+        _, r = lancer(self.bureaux())
+        self.assertEqual(r["valeur_retenue"], 4074151)
+        self.assertEqual((r["chiffres"]["valeur_comparaison"], r["fiabilite"]), (3570000, 70))
+        self.assertEqual(r["chiffres"]["cas"], "locaux occupés, loyer au-dessus du marché")
+        self.assertTrue(r["chiffres"]["acte_en_main"])
+        d = self.bureaux()
+        d["bureaux"] = {"loyer_m2": 420, "taux": 4.75, "occupation": "libre", "vacance_mois": 9, "franchise_mois": 6,
+                        "parkings": 20, "loyer_parking": 1800, "prix_m2": 9500, "travaux": 150000}
+        d["bien"]["surface"] = 1200
+        del d["dcf"]
+        _, r = lancer(d)
+        self.assertEqual((r["valeur_retenue"], r["chiffres"]["cas"]), (10543421, "locaux libres"))
+
+    def test_bureaux_saisies_manquantes(self):
+        d = self.bureaux()
+        del d["bureaux"]["droits"]
+        r, _ = lancer(d)
+        self.assertIn("droits et frais de mutation", r.stderr, "taux acte en main : les droits sont une saisie")
+        d = self.bureaux()
+        del d["bureaux"]["indexation"]
+        r, _ = lancer(d)
+        self.assertIn("indexation annuelle du loyer", r.stderr)
+        d = self.bureaux()
+        d["bureaux"].update(occupation="libre")
+        r, _ = lancer(d)
+        self.assertIn("vacance attendue", r.stderr)
+        d = self.bureaux()
+        d["bureaux"]["parkings"] = 10
+        r, _ = lancer(d)
+        self.assertIn("place de stationnement", r.stderr)
 
     def test_controle_piece_principale(self):
         d = base()
