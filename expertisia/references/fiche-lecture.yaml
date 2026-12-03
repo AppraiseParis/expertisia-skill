@@ -1,0 +1,32 @@
+# Champs à relever dans les pièces d'un dossier d'expertise.
+# La consigne de lecture en est GÉNÉRÉE (immo_commun.extraction.consigne) : ajoutez un champ ici,
+# jamais dans un texte de consigne écrit à la main. Aucune estimation de valeur, de loyer de marché
+# ou de travaux n'est demandée au modèle : ce sont des choix de l'expert ou des résultats du calcul.
+champs:
+  adresse:            {libelle: Adresse complète du bien, type: texte}
+  type:               {libelle: Nature du bien, type: choix, options: [appartement, maison]}
+  surface:            {libelle: Surface habitable ou loi Carrez en m², type: nombre, consigne: "privilégier le certificat de mesurage"}
+  pieces:             {libelle: Nombre de pièces principales, type: entier}
+  etage:              {libelle: Étage du logement (0 = rez-de-chaussée), type: entier}
+  etages_total:       {libelle: Nombre d'étages de l'immeuble, type: entier}
+  ascenseur:          {libelle: Présence d'un ascenseur, type: booléen}
+  dpe:                {libelle: Étiquette énergie du DPE, type: choix, options: [A, B, C, D, E, F, G]}
+  dpe_date:           {libelle: Date d'établissement du DPE, type: date}
+  annee_construction: {libelle: Année ou époque de construction, type: texte}
+  terrain:            {libelle: Surface du terrain en m² (maison), type: nombre}
+  lots:               {libelle: "Numéros de lots et tantièmes (cave, parking compris)", type: texte}
+  cave:               {libelle: Nombre de caves, type: entier}
+  parking:            {libelle: Nombre de places de parking ou boxes, type: entier}
+  annexes:            {libelle: "Balcon, terrasse, loggia, jardin : nature et surface", type: texte}
+  occupation:         {libelle: Occupation, type: choix, options: [libre, loue]}
+  loyer_annuel_hc:    {libelle: Loyer annuel hors charges stipulé au bail, type: nombre}
+  bail_date:          {libelle: Date de prise d'effet du bail, type: date}
+  bail_type:          {libelle: "Type de bail (nu, meublé, commercial, loi 1948…)", type: texte}
+  charges_copro:      {libelle: Charges de copropriété annuelles, type: nombre}
+  taxe_fonciere:      {libelle: Taxe foncière annuelle, type: nombre}
+  travaux_votes:      {libelle: "Travaux votés en assemblée générale (objet, montant, quote-part)", type: texte}
+  procedures:         {libelle: "Procédures en cours (copropriété, urbanisme, litige)", type: texte}
+  servitudes:         {libelle: Servitudes mentionnées au titre, type: texte}
+  diagnostics:        {libelle: "Anomalies relevées par les diagnostics (amiante, plomb, électricité, gaz, termites, ERP)", type: texte}
+  proprietaires:      {libelle: "Propriétaires et nature des droits (pleine propriété, usufruit, nue-propriété, indivision et quotes-parts)", type: texte}
+  age_usufruitier:    {libelle: Âge de l'usufruitier à la date de valeur, type: entier}

@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+sortie/
+dist/
+# propres à un cabinet ou une agence : à garder hors du dépôt public
+expertisia/bareme/mon-bareme.yaml
+expertisia/modeles/mon-modele.yaml
+expertisia/modeles/ma-marque.yaml
+expertisia/pieces/

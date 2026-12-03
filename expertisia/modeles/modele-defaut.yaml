@@ -1,0 +1,34 @@
+# Trame du rapport d'expertise — modèle par défaut.
+#
+# Pour reproduire VOTRE rapport : donnez un de vos rapports au skill, qui écrira un fichier
+# modeles/mon-modele.yaml sur ce patron (ordre des rubriques, intitulés, textes fixes,
+# réserves recopiées mot pour mot). Les chiffres viennent toujours du calcul ; le modèle ne
+# porte que la forme et les textes qui ne changent pas d'un dossier à l'autre.
+#
+# Rubriques disponibles (id) : synthese, mission, designation, methodologie, marche,
+# ajustements, decotes, calcul, conclusion, reserves, fiabilite, sources.
+# Une rubrique absente de la liste est ajoutée à la fin (jamais perdue) ; `masquer: true` la retire.
+# Champs utilisables dans les textes : {marque.nom}, {marque.signataire.nom}, {rapport.reference}…
+
+nom: Modèle par défaut Expertisia
+page: {marges_mm: 18}
+couverture:
+  titre: Rapport d'expertise en valeur vénale
+  saut_de_page: false
+sections:
+  - id: synthese
+  - id: mission
+    texte_avant: "Nous avons été chargés par le mandant d'estimer la valeur du bien désigné ci-après, à la date de valeur indiquée."
+  - id: designation
+  - id: methodologie
+  - id: marche
+  - id: ajustements
+  - id: decotes
+  - id: calcul
+  - id: conclusion
+  - id: reserves
+  - id: fiabilite
+  - id: sources
+pied_de_page: "{marque.nom} — rapport {rapport.reference} — document indissociable, toute reproduction partielle le rend caduc"
+numerotation: "Page {page} / {total}"
+signature: true

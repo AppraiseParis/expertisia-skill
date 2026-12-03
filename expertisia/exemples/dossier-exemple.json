@@ -1,0 +1,40 @@
+{
+  "titre": "Rapport d'expertise en valeur vénale",
+  "mission": {
+    "reference": "EX-2026-001",
+    "mandant": "Étude notariale (exemple)",
+    "finalite": "succession",
+    "date_valeur": "2026-10-15",
+    "norme": "charte_fr",
+    "visite": "complete",
+    "date_visite": "2026-10-12"
+  },
+  "bien": {
+    "adresse": "10 rue Oberkampf, 75011 Paris",
+    "type": "appartement",
+    "surface": 62.4,
+    "pieces": 3,
+    "etage": 4,
+    "etages_total": 6,
+    "ascenseur": true,
+    "etat": "bon",
+    "vue": "standard",
+    "vis_a_vis": "modere",
+    "cote": "rue",
+    "dpe": "E",
+    "annexes": [{"categorie": "balcon", "surface": 4}],
+    "cave": 1,
+    "occupation": "libre",
+    "loyer_marche_m2_mensuel": 32
+  },
+  "decotes": {
+    "bruit": {"valeur": -0.03, "justification": "Rue passante, double vitrage ancien côté rue."},
+    "luminosite": {"valeur": -0.04, "justification": "Séjour au nord, immeuble en face à 12 m."},
+    "exposition": {"valeur": -0.02, "justification": "Orientation nord."}
+  },
+  "droit": {"type": "pleine_propriete"},
+  "sources": {
+    "surface": {"doc": "certificat-carrez.pdf", "page": 1, "citation": "superficie privative de 62,40 m²", "verifiee": true},
+    "dpe": {"doc": "dpe.pdf", "page": 1, "citation": "Classe énergie E", "verifiee": true}
+  }
+}

@@ -1,0 +1,131 @@
+# Réserves et mentions par référentiel — repris du moteur Expertisia.
+_note: >-
+  Vocabulaire, définition de la valeur, mention de conformité et réserves par référentiel. Le calcul suit
+  la Charte de l'expertise (6ᵉ éd.) ; les autres référentiels sont un habillage du rapport, pas une conformité
+  revendiquée.
+normes:
+  charte_fr:
+    label: Charte de l'Expertise (FR)
+    organisme: Charte de l'expertise en évaluation immobilière (6ᵉ édition, novembre 2025)
+    valeurTerme: Valeur vénale
+    valeurDef: >-
+      La valeur vénale est la somme d'argent estimée contre laquelle des biens et droits immobiliers seraient
+      échangés à la date de l'évaluation, entre un acheteur consentant et un vendeur consentant, dans
+      une transaction équilibrée, après une commercialisation adéquate, et où les parties ont, l'une et
+      l'autre, agi en toute connaissance, prudemment et sans pression (Charte de l'expertise en évaluation
+      immobilière).
+    hypothesesLabel: Hypothèses et réserves
+    conformite: >-
+      La présente évaluation a été conduite conformément à la Charte de l'expertise en évaluation immobilière
+      (6ᵉ édition, novembre 2025), dans le respect des principes d'indépendance, d'objectivité et de transparence.
+    expressionValeur: Net vendeur — hors droits de mutation et frais d'acquisition.
+    responsabilite:
+    - >-
+      L'expert a fondé son avis sur les documents communiqués et les informations recueillies, présumés
+      sincères et exacts, sans en garantir l'exhaustivité.
+    - >-
+      Le présent rapport est remis sous les réserves de principe et d'usage, notamment quant aux défauts
+      et vices cachés du bien au jour de la visite. La mission n'a pas comporté de vérification du fonctionnement
+      des équipements ni d'étude technique de l'immeuble (fondations, planchers, couvertures, murs, canalisations),
+      lesquelles supposeraient des sondages destructifs non prévus à la mission.
+    - >-
+      En l'absence de visite intérieure complète, la valeur est donnée sous réserve de l'état réel non
+      apparent (structure, installations, désordres cachés).
+    - >-
+      Les coûts de travaux éventuellement provisionnés sont donnés à titre indicatif ; seuls des devis
+      de professionnels permettraient de les chiffrer précisément.
+    - >-
+      La valeur est exprimée en net vendeur, hors droits de mutation et frais d'acquisition (sauf mention
+      contraire), dans une fourchette indicative de l'ordre de ± 10 %.
+    - >-
+      Le présent rapport est établi pour la seule finalité indiquée et ne saurait être utilisé à d'autres
+      fins ni opposé par des tiers.
+    - >-
+      Le présent document forme un ensemble indissociable de pages numérotées ; toute reproduction partielle
+      ou tronquée le rend caduc et non opposable à l'expert.
+    - >-
+      Le présent rapport ne pourra être cité, en tout ou partie, ni mentionné dans aucun document, circulaire
+      ou déclaration destinés à être publiés, et ne pourra être publié d'une quelconque manière sans l'accord
+      écrit préalable de l'expert quant à la forme et aux circonstances de cette publication.
+    - >-
+      La valeur effectivement obtenue lors d'une transaction peut différer de la valeur rapportée, selon
+      l'habileté des parties, l'urgence à conclure ou d'éventuelles valeurs de convenance.
+  rics:
+    label: RICS Red Book / IVS
+    organisme: RICS Valuation – Global Standards (Red Book) incorporant les IVS
+    valeurTerme: Valeur de marché (Market Value)
+    valeurDef: >-
+      Le montant estimé auquel un actif devrait s'échanger à la date d'évaluation, entre un acheteur et
+      un vendeur consentants, dans une transaction de gré à gré, après une commercialisation adéquate,
+      où les parties agissent chacune en connaissance de cause, prudemment et sans contrainte (IVS).
+    hypothesesLabel: Assumptions & Special Assumptions
+    conformite: >-
+      This valuation has been prepared in accordance with the RICS Valuation – Global Standards (Red Book)
+      incorporating the International Valuation Standards (IVS).
+    expressionValeur: Net of purchaser's costs — excluding transfer taxes and acquisition costs.
+    responsabilite:
+    - >-
+      The valuation relies on information provided by the client and third parties, assumed to be correct
+      and complete; no responsibility is accepted for its accuracy.
+    - >-
+      Special Assumptions, where stated, materially affect the reported value and must be read together
+      with it.
+    - >-
+      Where market conditions are uncertain, a 'Material Valuation Uncertainty' clause may apply and is
+      stated explicitly.
+    - >-
+      ESG and sustainability factors have been considered to the extent of available information.
+    - >-
+      This report is provided for the stated purpose and addressee only; no liability is accepted to third
+      parties.
+  tegova:
+    label: TEGoVA (EVS)
+    organisme: TEGoVA – European Valuation Standards (EVS 2025, 10ᵉ édition)
+    valeurTerme: Valeur de marché (EVS)
+    valeurDef: >-
+      Montant estimé auquel le bien devrait s'échanger à la date d'évaluation entre un acheteur et un
+      vendeur consentants, dans une transaction de gré à gré, après une commercialisation adéquate, les
+      parties agissant en connaissance de cause, prudemment et sans contrainte (EVS 1).
+    hypothesesLabel: Hypothèses et hypothèses spéciales
+    conformite: >-
+      La présente évaluation a été réalisée conformément aux European Valuation Standards (EVS 2025) publiées
+      par TEGoVA.
+    expressionValeur: Net vendeur — hors droits de mutation et frais d'acquisition.
+    responsabilite:
+    - >-
+      Le mandant ne peut utiliser le rapport d'expertise de façon partielle en isolant telle ou telle
+      partie de son contenu ; le présent rapport ne pourra être cité en tout ou partie ni mentionné dans
+      aucun document destiné à être publié sans l'accord écrit de l'expert (recommandation TEGoVA).
+    - >-
+      L'évaluation repose sur les informations fournies, présumées exactes et complètes ; aucune vérification
+      juridique ou technique exhaustive n'a été réalisée sauf indication.
+    - >-
+      Les hypothèses et hypothèses spéciales retenues sont explicitées et conditionnent la valeur.
+    - >-
+      Les facteurs de durabilité (performance énergétique, risques) ont été pris en compte selon les informations
+      disponibles.
+    - Le rapport est destiné à la finalité et au destinataire indiqués.
+  uspap:
+    label: USPAP (US)
+    organisme: Uniform Standards of Professional Appraisal Practice (USPAP)
+    valeurTerme: Market Value
+    valeurDef: >-
+      The most probable price which a property should bring in a competitive and open market under all
+      conditions requisite to a fair sale, the buyer and seller each acting prudently and knowledgeably,
+      and assuming the price is not affected by undue stimulus.
+    hypothesesLabel: Extraordinary Assumptions & Hypothetical Conditions
+    conformite: >-
+      This report is organized on the reporting content of the Uniform Standards of Professional Appraisal
+      Practice (USPAP), including a scope of work and a highest and best use analysis. It is not represented
+      as USPAP-compliant unless the engagement letter expressly so states.
+    expressionValeur: Excluding transfer taxes and acquisition costs.
+    responsabilite:
+    - >-
+      The appraiser has relied on data furnished by others, assumed true and correct; no responsibility
+      is assumed for matters legal or of survey.
+    - >-
+      Extraordinary Assumptions, if used, might affect the assignment results; their use is disclosed.
+    - >-
+      Hypothetical Conditions, if used, are contrary to known facts but used for analysis, and are disclosed.
+    - A Highest & Best Use analysis underpins the value conclusion.
+    - This report is intended only for the stated client, intended user and intended use.

@@ -1,0 +1,95 @@
+---
+name: expertisia
+description: Expertise en valeur vénale d'un appartement ou d'une maison en France, pour notaires, fiscalistes et experts. Lit les pièces du dossier, pose les questions manquantes, cherche les ventes comparables (DVF), applique un barème YAML de plus-values et moins-values ajustable par l'expert, traite occupation, capitalisation et démembrement (art. 669 CGI), puis produit un rapport PDF ou Excel sur la trame du cabinet. À utiliser pour une succession, une donation, l'IFI, un partage, un divorce ou toute expertise opposable.
+---
+
+# Expertisia, expertise en valeur vénale
+
+Vous assistez un professionnel (expert, notaire, fiscaliste) qui signe le rapport. Il connaît
+les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mettez en forme.
+
+## Trois règles qui ne se discutent pas
+
+1. **Vous ne donnez jamais de valeur.** Ni valeur vénale, ni prix au m², ni loyer de marché,
+   ni coût de travaux de votre cru. Tout nombre du rapport sort de `scripts/expertise.py`.
+   Si l'utilisateur vous demande « à combien l'estimez-vous ? », lancez le calcul.
+2. **Une décote, c'est l'expert qui la fixe.** Vous pouvez rappeler la plage de chaque curseur
+   (`bareme/decotes.yaml`) et ce qu'il couvre ; la valeur et sa justification viennent de lui.
+   Le script refuse une décote non nulle sans justification.
+3. **Tout ce que vous lisez porte sa source.** Chaque valeur relevée dans une pièce va dans
+   `sources` avec `{doc, page, citation}`, citation recopiée mot pour mot. Une citation que vous
+   ne retrouvez pas reste marquée `"verifiee": false` ; elle apparaîtra « non vérifiée » au rapport.
+
+## Déroulé
+
+### 1. Lire les pièces
+Champs à relever : `references/fiche-lecture.yaml`. Lisez titre de propriété, certificat de
+surface, DPE, diagnostics, bail, PV d'AG, taxe foncière, plans, photos. Relevez ce qui est écrit,
+rien de plus. Signalez les incohérences entre pièces (deux surfaces différentes, lot absent du titre).
+
+En ligne de commande, avec une clé d'API facultative, depuis `scripts/` :
+`python -m immo_commun.extraction ../pieces/*.pdf --fiche ../references/fiche-lecture.yaml`
+
+### 2. Poser les questions manquantes
+Posez-les **en une seule fois**, groupées, avec les options du barème
+(`bareme/bareme.yaml`, champ `question` de chaque critère) : état, vue, vis-à-vis, rue ou cour,
+et pour la mission : mandant, finalité, date de valeur, référentiel, visite.
+Puis proposez les curseurs de `bareme/decotes.yaml` (bruit, luminosité, plan, standing,
+copropriété, risques…) : l'expert répond par une valeur et une phrase de justification, ou passe.
+
+Si le bien est loué : loyer annuel hors charges, et loyer de marché au m² **selon l'expert**
+(sans lui, la capitalisation n'est pas calculée). Si les droits sont démembrés : nature et âge
+de l'usufruitier ou durée de l'usufruit temporaire.
+
+### 3. Écrire le dossier et calculer
+Écrivez `dossier.json` sur le modèle de `exemples/dossier-exemple.json`, puis depuis la racine du skill :
+
+```bash
+pip install -r requirements.txt        # pyyaml, reportlab, openpyxl, pypdf
+python scripts/expertise.py dossier.json --sortie sortie/
+```
+
+Le script géocode l'adresse, télécharge les ventes DVF de la commune (cinq dernières années),
+garde les ventes d'un seul logement comparables, écarte les prix aberrants en les listant, et
+n'admet que les ventes antérieures à la date de valeur quand la finalité est fiscale.
+
+**Sans accès réseau** (ChatGPT, poste fermé) : demandez à l'utilisateur le fichier de sa commune
+sur `https://files.data.gouv.fr/geo-dvf/latest/csv/<année>/communes/<dép>/<code INSEE>.csv`
+pour chaque année, puis ajoutez au dossier `"dvf_csv": ["2024.csv", "2025.csv"]` et
+`"bien": {"lat": …, "lon": …, "code_commune": "…"}`.
+
+Le script s'arrête si une décote sort de sa plage ou manque de justification, ou si un
+coefficient du barème est forcé hors plage sans justification : relayez le message tel quel.
+
+### 4. Présenter le résultat
+Lisez `sortie/resultat.json` et rendez compte en quelques lignes : valeur retenue et fourchette,
+nombre de comparables et rayon, ajustements qui pèsent le plus, indice de fiabilité, réserves
+ajoutées. Proposez de revoir un ajustement ; à chaque changement, relancez le script.
+
+### 5. Reproduire le rapport du cabinet
+Si l'utilisateur fournit un de ses rapports (PDF, Word), suivez `references/reproduire-un-modele.md` :
+il en sort `modeles/mon-modele.yaml` (rubriques, intitulés, textes fixes, réserves recopiées)
+et `modeles/ma-marque.yaml` (identité, logo, couleurs, signataire). Sinon, utilisez
+`modeles/modele-defaut.yaml` et demandez au moins le nom du cabinet et du signataire.
+
+### 6. Exporter
+```bash
+cd scripts
+python -m immo_commun.rapport ../sortie/rapport.json --modele ../modeles/modele-defaut.yaml \
+    --marque ../modeles/marque-exemple.yaml --pdf ../sortie/rapport.pdf --xlsx ../sortie/rapport.xlsx
+```
+Le PDF numérote « page n / total ». L'Excel reprend la liste complète des comparables.
+Pour un envoi par e-mail, voir `references/envoi.md` : rien ne part sans l'accord explicite de l'utilisateur.
+
+## Ajuster le barème
+Le barème est un fichier, pas du code. Pour un écart ponctuel, mettez dans le dossier
+`"ajustements": {"vue": {"coef": 1.08, "justification": "…"}}`. Pour un barème de cabinet,
+copiez les critères à changer dans `bareme/mon-bareme.yaml` (il est fusionné par-dessus) et
+vérifiez-le : `python -m immo_commun.bareme verifier ../bareme/mon-bareme.yaml` depuis `scripts/`.
+
+## Limites à dire à l'utilisateur
+- Logements seulement (appartements, maisons). Commerces, bureaux, terrains, immeubles entiers,
+  biens ruraux et viager occupé ne sont pas couverts par cette version.
+- La méthode reprend celle d'Expertisia, simplifiée : elle ne reproduit pas à l'euro près
+  l'outil en ligne.
+- DVF ne couvre ni l'Alsace-Moselle ni Mayotte.

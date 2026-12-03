@@ -1,0 +1,15 @@
+# Identité du cabinet, reprise en en-tête, en pied de page et à la signature.
+nom: Cabinet Exemple Expertise
+adresse: 1 place de l'Exemple, 75001 Paris
+telephone: 01 00 00 00 00
+email: contact@exemple.fr
+site: www.exemple.fr
+mentions_legales: "SIRET 000 000 000 00000 — RCP n° 0000"
+logo:                      # chemin d'une image PNG ou JPG (facultatif)
+couleur_principale: "#1F3A5F"
+couleur_secondaire: "#E8EDF3"
+signataire:
+  nom: Prénom Nom
+  titre: Expert en évaluation immobilière
+  lieu: Paris
+  image:                   # signature scannée (facultatif)
