@@ -14,6 +14,8 @@ champs:
   dpe_date:           {libelle: Date d'établissement du DPE, type: date}
   annee_construction: {libelle: Année ou époque de construction, type: texte}
   terrain:            {libelle: Surface du terrain en m² (maison), type: nombre}
+  terrain.zonage:     {libelle: Zonage d'urbanisme (terrain à bâtir), type: texte, consigne: "certificat d'urbanisme ou règlement du PLU"}
+  terrain.surface_plancher: {libelle: Surface de plancher constructible ou du permis (m²), type: nombre, consigne: "certificat d'urbanisme opérationnel ou permis de construire"}
   lots:               {libelle: "Numéros de lots et tantièmes (cave, parking compris)", type: texte}
   cave:               {libelle: Nombre de caves, type: entier}
   parking:            {libelle: Nombre de places de parking ou boxes, type: entier}

@@ -35,6 +35,7 @@ from immo_commun import types_bien as TB  # noqa: E402
 import dcf as DCF  # noqa: E402
 import moteurs as MOT  # noqa: E402
 from moteurs import immeuble as M_IMMEUBLE  # noqa: E402
+from moteurs import terrain as M_TERRAIN  # noqa: E402
 from immo_commun import selection as S  # noqa: E402
 from immo_commun.rapport import euros, nombre, pct  # noqa: E402
 
@@ -169,7 +170,7 @@ def fiabilite(res, mission, sources):
 
 
 # Moteurs propres aux biens qui ne s'évaluent pas comme un logement (un lot de portage chacun).
-MOTEURS = {"immeuble": M_IMMEUBLE}
+MOTEURS = {"immeuble": M_IMMEUBLE, "terrain": M_TERRAIN}
 TYPES = ("appartement", "maison") + tuple(MOTEURS)  # types dont le moteur est porté ; s'étend lot par lot
 # Types où l'actualisation des flux peut être méthode principale (biens de rapport, lots suivants).
 # Pour un logement, le DCF n'est qu'un recoupement sans poids.
@@ -260,10 +261,16 @@ def _reserves_communes(norme, mission, dos, manquantes, srcs):
     return reserves
 
 
-def evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb):
+def evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb, date_valeur):
     """Biens évalués par un moteur propre (immeuble, terrain, murs…) : même trame de rapport, autres méthodes."""
+    ctx = {"pub": pub, "fiscale": fiscale, "date_valeur": date_valeur}
+    if bien["type"] == "terrain":  # ventes de terrains à bâtir du secteur (DVF), ou fichiers fournis
+        fich = dos.get("terrains_fichiers")
+        if fich or not a.hors_ligne:
+            base_dos = os.path.dirname(os.path.abspath(a.dossier))
+            ctx["terrains_dvf"] = M_TERRAIN.collecter(bien, date_valeur, [os.path.join(base_dos, x) for x in fich or []])
     try:
-        r = MOTEURS[bien["type"]].calculer(dos, bien, {"pub": pub, "fiscale": fiscale})
+        r = MOTEURS[bien["type"]].calculer(dos, bien, ctx)
     except (MOT.Manque, DCF.HypotheseManquante) as e:
         sys.exit(f"Calcul arrêté : {e}.")
     droit = dos.get("droit") or {}
@@ -424,7 +431,7 @@ def main(argv=None):
         bien["dpe"] = d_pub["valeur"]
         bien["dpe_source"] = f"base des DPE de l'ADEME, n° {d_pub['detail'].get('numero')} du {d_pub['detail'].get('date')}"
     if bien["type"] in MOTEURS:
-        return evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb)
+        return evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb, date_valeur)
     # Choix des comparables : filtres + score de similarité (barème `selection`), puis le choix de
     # l'expert (dossier `comparables_choix`). Une exclusion sans motif est refusée.
     choix = dos.get("comparables_choix") or {}

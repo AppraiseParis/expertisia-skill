@@ -27,7 +27,7 @@ les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mette
 | Appartement | comparaison directe (DVF) | capitalisation (20 % si libre, davantage si loué), actualisation des flux sans poids, contrôle par la pièce principale | couvert |
 | Maison | comparaison directe (DVF) | capitalisation, sol + construction, actualisation des flux sans poids | couvert |
 | Immeuble de rapport (en bloc) | capitalisation du revenu net de l'état locatif (ou actualisation des flux, au choix de l'expert) | comparaison d'immeubles entiers, contrôle par la découpe, actualisation des flux | couvert |
-| Terrain à bâtir | comparaison des terrains (DVF) | compte à rebours promoteur | à venir (lot 3) |
+| Terrain à bâtir | comparaison des terrains à bâtir (DVF) ; compte à rebours promoteur dès qu'une surface de plancher est saisie | l'autre méthode, sans poids | couvert |
 | Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative | droit au bail, actualisation des flux | à venir (lot 4) |
 | Bureaux | capitalisation du loyer | comparaison, actualisation des flux | à venir (lot 5) |
 | Hôtel (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
@@ -115,6 +115,15 @@ et les frais, délais et marge de l'opérateur. Le tout va dans `"immeuble": {�
 `exemples/dossier-immeuble.json`). Les loyers et charges se lisent dans les pièces ; le taux et
 les prix viennent de l'expert, jamais de vous. Un bail à construction se déclare dans
 `"droit": {"type": "bail_construction", "duree_restante": …, "redevance": …}`.
+
+Pour un **terrain à bâtir**, la surface est la contenance cadastrale (`bien.surface`). Les ventes
+de terrains du secteur sont lues dans DVF (ou dans `terrains_fichiers` hors ligne). Demandez à
+l'expert : le zonage (certificat d'urbanisme, PLU), son prix de référence au m² s'il en a un, et,
+si le terrain dépasse une fois et demie la parcelle courante, s'il est divisible et le coefficient
+du surplus. Pour le compte à rebours, s'il y a un projet : surface de plancher, prix de vente du
+neuf (€/m² habitable TTC), coût de construction (€/m² de plancher), rendement, honoraires, frais
+généraux, marge, taxes d'urbanisme et frais d'acquisition. Le tout va dans `"terrain": {…}`
+(modèle : `exemples/dossier-terrain.json`). Aucun de ces prix ni taux ne vient de vous.
 
 Les poids des méthodes suivent l'occupation (`bareme/ponderation.yaml` : 80/20 pour un bien libre,
 plage admise jusqu'à 90/10) ; l'expert peut les changer
@@ -213,8 +222,7 @@ copiez les critères à changer dans `bareme/mon-bareme.yaml` (il est fusionné 
 vérifiez-le : `python -m immo_commun.bareme verifier ../bareme/mon-bareme.yaml` depuis `scripts/`.
 
 ## Limites à dire à l'utilisateur
-- Logements seulement (appartements, maisons). Commerces, bureaux, terrains, immeubles entiers,
-  biens ruraux et viager occupé ne sont pas couverts par cette version.
+- Types calculés : voir le tableau « Biens couverts ». Les autres arrêtent le calcul en le disant.
 - Le script vérifie le type : studio, duplex, triplex, loft et souplex sont des appartements (loft et souplex marqués atypiques), pavillon et villa des maisons ; tout autre type est refusé avec le message « type non couvert par cette version ».
 - La méthode reprend celle d'Expertisia, simplifiée : elle ne reproduit pas à l'euro près
   l'outil en ligne.
