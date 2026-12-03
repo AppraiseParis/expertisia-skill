@@ -42,19 +42,22 @@ Un coefficient sorti de sa plage est refusé s'il n'est pas justifié par écrit
 
 ## Biens couverts
 
-| Type de bien | Méthode principale | Recoupements | État |
-|---|---|---|---|
-| Appartement | comparaison directe (DVF) | capitalisation (20 % si libre, davantage si loué), actualisation des flux sans poids, contrôle par la pièce principale | couvert |
-| Maison | comparaison directe (DVF) | capitalisation, sol + construction, actualisation des flux sans poids | couvert |
-| Immeuble de rapport (en bloc) | capitalisation du revenu net de l'état locatif (ou actualisation des flux, au choix de l'expert) | comparaison d'immeubles entiers, contrôle par la découpe, actualisation des flux | couvert |
-| Terrain à bâtir | comparaison des terrains à bâtir (DVF) ; compte à rebours promoteur dès qu'une surface de plancher est saisie | l'autre méthode, sans poids | couvert |
-| Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative de renouvellement (surfaces pondérées, six cas selon le bail) | comparaison de murs, taux d'effort, actualisation des flux ; droit au bail et indemnité d'éviction chiffrés à part | couvert |
-| Bureaux | capitalisation du loyer de marché, corrigée du surloyer ou sous-loyer jusqu'à l'échéance | comparaison, actualisation des flux | couvert |
-| Hôtel (murs) | capitalisation du loyer de la méthode hôtelière (chiffre d'affaires hébergement × taux d'effort, recettes annexes) | résultat brut d'exploitation, prix par chambre, actualisation des flux | couvert |
-| EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer normatif (chiffre d'affaires × taux d'effort de la branche) | résultat brut d'exploitation, prix par unité, actualisation des flux | couvert |
-| Bien d'exception | comparaison élargie (offres ramenées de la négociation, dépendances, parc, coût de portage) | sol + construction sans poids, écartée pour un château | couvert |
-| Bien rural | somme des composantes (terres libres et louées, vignes, forêt, chasse, habitation, bâtiments) | capitalisation des fermages, sans poids | couvert |
-| Viager (appartement ou maison) | valeur libre du logement, moins le droit d'usage et d'habitation actualisé (table de mortalité INSEE, une ou deux têtes) | bouquet et rente viagère ; barème fiscal de l'usufruit sans poids | couvert |
+| Bien | Noms reconnus | Méthode principale | Recoupements | Flux actualisés (DCF) | Contrôle |
+|---|---|---|---|---|---|
+| Appartement | studio, duplex, triplex ; loft et souplex classés atypiques | comparaison directe (ventes DVF) | capitalisation (20 % si libre, davantage si loué), contrôle par la pièce principale | recoupement, sans poids | exemple figé par les tests |
+| Maison | pavillon, villa | comparaison directe (ventes DVF) | capitalisation, sol + construction | recoupement, sans poids | exemple figé par les tests |
+| Bien atypique (loft, souplex, ou `bien.atypique`) | — | comme l'appartement ou la maison | fourchette élargie et réserve au rapport | recoupement, sans poids | tests |
+| Immeuble de rapport (en bloc) | immeuble de rapport | capitalisation du revenu net de l'état locatif | comparaison d'immeubles entiers, contrôle par la découpe | recoupement ou méthode principale, au choix de l'expert | parité à l'euro, 3 dossiers |
+| Terrain à bâtir | terrain | comparaison des terrains à bâtir (DVF) ; compte à rebours promoteur dès qu'une surface de plancher est saisie | l'autre méthode, sans poids | non | parité à l'euro, 3 dossiers |
+| Murs de commerce, boutique, local d'activité, entrepôt | local commercial, boutique, local d'activité, entrepôt | capitalisation de la valeur locative de renouvellement (surfaces pondérées, six cas selon le bail) | comparaison de murs, taux d'effort ; droit au bail et indemnité d'éviction chiffrés à part | recoupement ou méthode principale | parité à l'euro, 6 dossiers |
+| Bureaux | bureau | capitalisation du loyer de marché, corrigée du surloyer ou sous-loyer jusqu'à l'échéance | comparaison | recoupement ou méthode principale | parité à l'euro, 5 dossiers |
+| Hôtel (murs) | hôtel | capitalisation du loyer de la méthode hôtelière (chiffre d'affaires hébergement × taux d'effort, recettes annexes) | résultat brut d'exploitation, prix par chambre | recoupement ou méthode principale | parité à l'euro, 5 dossiers (avec la ligne suivante) |
+| EHPAD, clinique, résidence gérée (murs) | EHPAD, clinique, résidence gérée | capitalisation du loyer normatif (chiffre d'affaires × taux d'effort de la branche) | résultat brut d'exploitation, prix par unité | recoupement ou méthode principale | parité à l'euro |
+| Bien d'exception | château, demeure | comparaison élargie (offres ramenées de la négociation, dépendances, parc, coût de portage) | sol + construction sans poids, écartée pour un château | non | parité à l'euro, 3 dossiers |
+| Bien rural | ferme, terres, vignes, forêt | somme des composantes (terres libres et louées, vignes, forêt, chasse, habitation, bâtiments) | capitalisation des fermages, sans poids | non | parité à l'euro, 3 dossiers |
+| Viager (appartement ou maison) | viager | valeur libre du logement, moins le droit d'usage et d'habitation actualisé (table de mortalité INSEE, une ou deux têtes) | bouquet et rente viagère ; barème fiscal de l'usufruit sans poids | non | parité à l'euro, 4 dossiers |
+
+Les onze types de l'application sont calculés. La « parité à l'euro » veut dire que le moteur de l'application, exécuté sur les mêmes saisies, rend la même valeur à l'euro près ; ces dossiers sont repris dans les tests. Les flux actualisés reprennent eux aussi le module de l'application, à l'euro près sur quatre jeux d'hypothèses. Pour un logement, ils ne servent qu'en contrôle : la Charte fait de la comparaison la référence. Pour les biens de rapport, l'expert peut en faire la méthode principale (`dcf.mode: principal`) en saisissant la durée, le taux d'actualisation, la croissance des loyers, le taux de sortie, les frais de cession et la provision pour travaux.
 
 Le type de bien est la première question du skill (« Qualifier la mission ») : `bien.type` est obligatoire, un type absent ou inconnu arrête le calcul avec la liste des types calculés. Les pièces à demander pour chaque type sont dans `references/pieces-par-type.yaml`. Un changement de type en cours de mission se note dans `type_historique` et apparaît au rapport.
 
