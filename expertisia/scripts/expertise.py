@@ -517,6 +517,14 @@ def main(argv=None):
                       "loue_sous_marche" if r < pond["seuil_sous_marche"] else "loue_marche")
         else:
             profil = "loue_marche"
+    # Bien libre : toujours deux méthodes. Sans loyer de marché, le calcul s'arrête, sauf méthode unique
+    # demandée expressément par l'expert, avec sa justification (reprise en réserve au rapport).
+    unique = str((dos.get("methode_unique") or {}).get("justification") or "").strip()
+    if profil == "libre" and not cap and not unique:
+        sys.exit("Calcul arrêté : un bien libre s'évalue par deux méthodes, et aucun loyer de marché n'est disponible "
+                 "(ni loyer de référence de l'encadrement, ni loyer d'annonce publié pour la commune). Renseignez le loyer "
+                 "de marché tiré de vos références (bien.loyer_marche_m2_mensuel, €/m²/mois) ou, à titre exceptionnel, "
+                 "\"methode_unique\": {\"justification\": \"…\"}.")
     # Sol + construction (maison) : chiffres de l'expert, jamais devinés. Contrôle sans poids par défaut.
     sc = bien.get("sol_construction") or {}
     cout = None
@@ -694,7 +702,7 @@ def main(argv=None):
     if profil == "libre" and not cap:
         reserves.append("Aucun loyer de marché n'a pu être retenu (ni saisi par l'expert, ni loyer de référence de l'encadrement, "
                         "ni loyer d'annonce publié pour la commune) : la capitalisation n'a pas été calculée et la valeur repose "
-                        "sur la seule comparaison.")
+                        f"sur la seule comparaison, à la demande de l'expert ({unique.rstrip('.')}).")
     if flux and flux["alerte_horizon"]:
         reserves.append(flux["alerte_horizon"])
     if dos.get("type_historique"):

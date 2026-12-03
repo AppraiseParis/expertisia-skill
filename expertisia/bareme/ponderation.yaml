@@ -20,7 +20,8 @@ seuil_tres_sous_marche: 0.75
 # Loyer capitalisé pour un bien libre, dans cet ordre : 1. le loyer de marché saisi par l'expert ;
 # 2. en zone d'encadrement, le loyer de référence de l'arrêté pour le secteur, les pièces, l'époque
 # et le meublé du bien ; 3. le loyer d'annonce moyen de la carte des loyers (DHUP) pour le segment
-# du bien. L'IA ne propose jamais de loyer. Sans aucun des trois : comparaison seule, avec réserve.
+# du bien. L'IA ne propose jamais de loyer. Sans aucun des trois : calcul arrêté,
+# sauf "methode_unique": {"justification": …} dans le dossier (comparaison seule, réserve au rapport).
 loyer_libre:
   encadrement: reference   # « reference » (loyer de référence) ou « majore » (loyer de référence majoré)
 

@@ -41,7 +41,9 @@ def base(**bien):
     b = {"adresse": "1 rue de Test, 75011 Paris", "type": "appartement", "surface": 62, "pieces": 3, "etage": 2,
          "etages_total": 5, "ascenseur": True, "etat": "bon", "dpe": "D", "lat": LAT, "lon": LON, "code_commune": "75111"}
     b.update(bien)
-    return {"mission": {"finalite": "vente", "date_valeur": "2026-01-15", "visite": "complete"}, "bien": b}
+    # Les ventes de test n'ont pas de loyer : la méthode unique est posée ici, les tests du loyer libre la retirent.
+    return {"mission": {"finalite": "vente", "date_valeur": "2026-01-15", "visite": "complete"}, "bien": b,
+            "methode_unique": {"justification": "Dossier de test, sans référence locative."}}
 
 
 NOTE = {"texte": "Les prix ont reculé de 2 % sur un an [1].",
@@ -226,7 +228,21 @@ class TestExpertise(unittest.TestCase):
         self.assertIsNone(r["capitalisation"])
         self.assertEqual(r["ponderation"], {"comparaison": 1.0})
         reserves = r["_rapport"]["sections"]["reserves"]["blocs"][0]["elements"]
-        self.assertTrue(any("Aucun loyer de marché" in x for x in reserves))
+        self.assertTrue(any("Aucun loyer de marché" in x and "Dossier de test" in x for x in reserves))
+
+    def test_libre_deux_methodes_obligatoires(self):
+        d = base()
+        del d["methode_unique"]
+        p, _ = lancer(d)
+        self.assertNotEqual(p.returncode, 0, "bien libre sans loyer : calcul arrêté")
+        self.assertIn("bien.loyer_marche_m2_mensuel", p.stderr)
+        d["methode_unique"] = {"justification": "  "}
+        p, _ = lancer(d)
+        self.assertNotEqual(p.returncode, 0, "méthode unique sans justification refusée")
+        d = base(loyer_marche_m2_mensuel=30)
+        del d["methode_unique"]
+        _, r = lancer(d)
+        self.assertEqual(set(r["ponderation"]), {"comparaison", "capitalisation"})
 
     def test_exemple_oberkampf_valeur_figee(self):
         # Exemple du skill, sur les ventes de test (hors ligne). 482 000 € en comparaison seule avant le passage
