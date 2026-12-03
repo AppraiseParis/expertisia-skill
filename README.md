@@ -111,6 +111,15 @@ En ligne de commande, depuis `scripts/` :
 python -m immo_commun.marche --skill expertisia --commune "Paris 11e" --sortie ../marche.json
 ```
 
+Les sources à lire d'abord sont dans `marche/sources.yaml` : notaires, INSEE, Banque de France,
+observatoires des loyers, projets urbains, avec pour chacune sa portée (nationale ou liste de
+départements), les skills et types de biens concernés, une priorité, une fraîcheur maximale et une
+consigne de lecture. L'assistant les lit dans l'ordre et signale ce qu'il a trouvé ailleurs ; la
+commande en ligne les transmet au modèle de la même façon (`--insee` pour retenir les sources
+locales). Le fichier se modifie à la main ou en le demandant à l'assistant ; un `mes-sources.yaml`
+posé à côté est fusionné par-dessus (même nom : remplacée ; `retirer: true` : écartée).
+`python -m immo_commun.marche verifier` contrôle le tout.
+
 Sans clé d'API, la commande ne fait rien et affiche la consigne. Une note dont un chiffre n'a pas
 de source, ou qui estime le bien, est refusée. Sans `marche.json`, la rubrique est omise.
 
