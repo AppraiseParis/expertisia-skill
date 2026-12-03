@@ -143,6 +143,7 @@ vérifiez-le : `python -m immo_commun.bareme verifier ../bareme/mon-bareme.yaml`
 ## Limites à dire à l'utilisateur
 - Logements seulement (appartements, maisons). Commerces, bureaux, terrains, immeubles entiers,
   biens ruraux et viager occupé ne sont pas couverts par cette version.
+- Le script vérifie le type : studio, duplex, triplex, loft et souplex sont des appartements (loft et souplex marqués atypiques), pavillon et villa des maisons ; tout autre type est refusé avec le message « type non couvert par cette version ».
 - La méthode reprend celle d'Expertisia, simplifiée : elle ne reproduit pas à l'euro près
   l'outil en ligne.
 - DVF ne couvre ni l'Alsace-Moselle ni Mayotte.

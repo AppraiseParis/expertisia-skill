@@ -31,6 +31,7 @@ from immo_commun import comparaison as C  # noqa: E402
 from immo_commun import dvf as D  # noqa: E402
 from immo_commun import marche as M  # noqa: E402
 from immo_commun import donnees as DP  # noqa: E402
+from immo_commun import types_bien as TB  # noqa: E402
 from immo_commun import selection as S  # noqa: E402
 from immo_commun.rapport import euros, nombre, pct  # noqa: E402
 
@@ -139,6 +140,9 @@ def fiabilite(res, mission, sources):
     return min(100, pts), det
 
 
+TYPES = ("appartement", "maison")  # types dont le moteur est porté ; s'étend lot par lot
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Expertise en valeur vénale")
     ap.add_argument("dossier")
@@ -162,6 +166,10 @@ def main(argv=None):
             sys.exit("Barème personnel invalide :\n- " + "\n- ".join(err))
     cfg_dec, demb, normes = _y("decotes.yaml"), _y("demembrement.yaml"), _y("normes.yaml")["normes"]
     mission, bien = dos.get("mission", {}), dos["bien"]
+    try:
+        TB.normaliser(bien, TYPES)
+    except TB.TypeNonCouvert as e:
+        sys.exit(f"Dossier refusé : {e}.")
     date_valeur = mission.get("date_valeur") or dt.date.today().isoformat()
     fiscale = mission.get("finalite") in FISCALES
     dv_fr = dt.date.fromisoformat(date_valeur).strftime("%d/%m/%Y")

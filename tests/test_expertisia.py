@@ -153,6 +153,13 @@ class TestExpertise(unittest.TestCase):
         _, r3 = lancer(d2)
         self.assertEqual(dict(r3["_rapport"]["sections"]["designation"]["blocs"][0]["paires"])["DPE"], "E")
 
+    def test_type_non_couvert(self):
+        r, _ = lancer(base(type="bureaux"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("non couvert par cette version", r.stderr)
+        _, ok = lancer(base(type="duplex"))
+        self.assertEqual(ok["_rapport"]["sections"]["designation"]["blocs"][0]["paires"][1][1], "Appartement")
+
     def test_ponderation_expert_justifiee(self):
         d = base(loyer_marche_m2_mensuel=30)
         d["ponderation"] = {"comparaison": 3, "capitalisation": 1}

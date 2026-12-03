@@ -537,6 +537,20 @@ class TestDonneesPubliques(unittest.TestCase):
         self.assertEqual(sans_point["argiles"]["etat"], "indisponible")
 
 
+class TestTypesBien(unittest.TestCase):
+    def test_alias_et_refus(self):
+        from immo_commun import types_bien as TB
+        b = TB.normaliser({"type": "Loft"})
+        self.assertEqual((b["type"], b["atypique"], b["type_saisi"]), ("appartement", True, "Loft"))
+        self.assertEqual(TB.normaliser({"type": "villa"})["type"], "maison")
+        self.assertNotIn("atypique", TB.normaliser({"type": "Studio"}))
+        self.assertEqual(TB.normaliser({})["type"], "appartement")
+        for t in ("bureaux", "commerce", "local", "terrain", "immeuble", "parking", "viager occupé"):
+            with self.assertRaisesRegex(TB.TypeNonCouvert, "non couvert par cette version"):
+                TB.normaliser({"type": t})
+        self.assertEqual(TB.normaliser({"type": "terrain"}, ("appartement", "terrain"))["type"], "terrain")
+
+
 class TestRapport(unittest.TestCase):
     def test_pdf_xlsx(self):
         tmp = tempfile.mkdtemp()
