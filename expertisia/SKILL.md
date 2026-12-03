@@ -49,14 +49,15 @@ pip install -r requirements.txt        # pyyaml, reportlab, openpyxl, pypdf
 python scripts/expertise.py dossier.json --sortie sortie/
 ```
 
-Le script géocode l'adresse, télécharge les ventes DVF de la commune (cinq dernières années),
+Le script géocode l'adresse, interroge l'API de data.gouv.fr pour les ventes DVF autour du bien
+(cinq dernières années, rien n'est téléchargé),
 garde les ventes d'un seul logement comparables, écarte les prix aberrants en les listant, et
 n'admet que les ventes antérieures à la date de valeur quand la finalité est fiscale.
 
-**Sans accès réseau** (ChatGPT, poste fermé) : demandez à l'utilisateur le fichier de sa commune
-sur `https://files.data.gouv.fr/geo-dvf/latest/csv/<année>/communes/<dép>/<code INSEE>.csv`
-pour chaque année, puis ajoutez au dossier `"dvf_csv": ["2024.csv", "2025.csv"]` et
-`"bien": {"lat": …, "lon": …, "code_commune": "…"}`.
+**Sans accès réseau** (ChatGPT, poste fermé) : récupérez les ventes avec le MCP public de
+data.gouv.fr, enregistrez les réponses dans des fichiers, puis ajoutez au dossier
+`"dvf_fichiers": ["dvf-2025-p1.txt", …]` et `"bien": {"lat": …, "lon": …, "code_commune": "…"}`.
+La marche à suivre est dans `references/dvf.md`.
 
 Le script s'arrête si une décote sort de sa plage ou manque de justification, ou si un
 coefficient du barème est forcé hors plage sans justification : relayez le message tel quel.

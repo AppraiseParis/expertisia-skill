@@ -1,6 +1,10 @@
-"""Ventes DVF (Demandes de valeurs foncières, DGFiP) : téléchargement, nettoyage, comparables.
+"""Ventes DVF (Demandes de valeurs foncières, DGFiP) : interrogation en ligne, nettoyage, comparables.
 
-Source : fichiers geo-dvf publiés sur data.gouv.fr (une ligne par local et par parcelle).
+Source : jeu « Demandes de valeurs foncières géolocalisées » de data.gouv.fr (une ligne par local
+et par parcelle), INTERROGÉ par l'API tabulaire de data.gouv.fr : aucun fichier n'est téléchargé.
+On ne demande que les lignes du carré autour du bien (ou de la commune), année par année.
+C'est la même API que celle du serveur MCP public de data.gouv.fr (outil `query_resource_data`) :
+des lignes obtenues par ce MCP se relisent avec `lire()` (fichier JSON).
 Les règles de nettoyage reprennent celles éprouvées dans Expertisia :
 
 - une mutation est RECOMPOSÉE (plusieurs lignes = une vente), jamais comptée deux fois ;
@@ -11,23 +15,40 @@ Les règles de nettoyage reprennent celles éprouvées dans Expertisia :
   RENVOYÉ à part : un comparable disparu sans explication rend un rapport contestable.
 
 Usage en ligne de commande :
-  python -m immo_commun.dvf --lat 48.863 --lon 2.3685 --commune 75111 \
+  python -m immo_commun.dvf --lat 48.863 --lon 2.3685 \
       --type appartement --surface 62 --rayon 500 --annees 2022-2025 --sortie comparables.json
-  # sans réseau (ChatGPT, poste fermé) : --csv fichier1.csv fichier2.csv
+  # lignes déjà obtenues par le MCP data.gouv.fr (ou fichier fourni) : --fichiers lignes.json
 """
 import argparse
+import concurrent.futures as cf
 import csv
 import datetime as dt
 import gzip
-import io
 import json
 import math
-import os
+import re
 import statistics
 import sys
+import time
+import urllib.error
+import urllib.parse
 import urllib.request
 
-BASE = "https://files.data.gouv.fr/geo-dvf/latest/csv/{annee}/communes/{dep}/{commune}.csv"
+JEU = "5cc1b94a634f4165e96436c1"  # « Demandes de valeurs foncières géolocalisées », data.gouv.fr
+API_JEU = f"https://www.data.gouv.fr/api/1/datasets/{JEU}/"
+API_TABULAIRE = "https://tabular-api.data.gouv.fr/api/resources/{rid}/data/"
+# Repli si l'API du catalogue ne répond pas (publication d'octobre 2026). Relu en ligne à chaque usage.
+RESSOURCES_CONNUES = {
+    2021: ["57ec266f-be5f-4daf-a9ce-b3af60391708"],  # 2nd semestre seulement
+    2022: ["8e32f824-9382-40b3-b0f5-3997aa4c4351"],
+    2023: ["c7cc1608-2e27-4754-8f59-54391ef363c6"],
+    2024: ["e7421d40-c719-459c-a942-38d3a0a23fdf"],
+    2025: ["b3a0c6d2-2a5a-45a3-81a8-9e860caf5e14"],
+    2026: ["4fa87df4-ac08-447f-8460-2daed16c2cfb"],  # 1er semestre
+}
+PAR_PAGE = 200          # maximum accepté par l'API tabulaire
+PAGES_MAX = 150         # garde-fou : 30 000 lignes par année et par zone
+AGENT = {"User-Agent": "immo-skill/0.2"}
 TYPES = {"appartement": "Appartement", "maison": "Maison"}
 SEUIL_PRIX_BAS = 0.40
 SEUIL_PRIX_HAUT = 2.50
@@ -35,33 +56,108 @@ MIN_REF = 10
 R_TERRE = 6371000
 
 
-def _dep(code_commune):
-    c = str(code_commune)
-    return c[:3] if c.startswith("97") else c[:2]
+def _get_json(url, timeout=60, essais=4):
+    req = urllib.request.Request(url, headers=AGENT)
+    for i in range(essais):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or i == essais - 1:
+                raise
+        except urllib.error.URLError:
+            if i == essais - 1:
+                raise
+        time.sleep(1.5 * (i + 1))
 
 
-def telecharger(code_commune, annee, cache=None, timeout=60):
-    """Renvoie le texte CSV d'une commune pour une année (None si absent)."""
-    cache = cache or os.path.join(os.path.expanduser("~"), ".cache", "immo-dvf")
-    os.makedirs(cache, exist_ok=True)
-    chemin = os.path.join(cache, f"{annee}-{code_commune}.csv")
-    if os.path.exists(chemin):
-        with open(chemin, encoding="utf-8") as f:
-            return f.read()
-    url = BASE.format(annee=annee, dep=_dep(code_commune), commune=code_commune)
-    req = urllib.request.Request(url, headers={"User-Agent": "immo-skill/0.1"})
+def ressources_par_annee():
+    """{année: [identifiants de ressource]} d'après le catalogue data.gouv.fr (repli : liste connue)."""
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            brut = r.read()
-    except Exception as e:  # 404 : année pas encore publiée, ou commune sans vente
-        print(f"[dvf] {annee} {code_commune} indisponible ({e})", file=sys.stderr)
-        return None
-    if brut[:2] == b"\x1f\x8b":
-        brut = gzip.decompress(brut)
-    texte = brut.decode("utf-8")
-    with open(chemin, "w", encoding="utf-8") as f:
-        f.write(texte)
-    return texte
+        jeu = _get_json(API_JEU, timeout=20, essais=2)
+    except Exception as e:
+        print(f"[dvf] catalogue data.gouv.fr injoignable ({e}) : liste de ressources connue", file=sys.stderr)
+        return dict(RESSOURCES_CONNUES)
+    res = {}
+    for r in jeu.get("resources", []):
+        titre = r.get("title") or ""
+        m = re.match(r"\s*DVF (\d{4})\b", titre)
+        if not m or "unique" in titre.lower() or "csv" not in (r.get("format") or "").lower():
+            continue
+        res.setdefault(int(m.group(1)), []).append(r["id"])
+    return res or dict(RESSOURCES_CONNUES)
+
+
+def carre(lat, lon, rayon_m):
+    """Carré (lat_min, lat_max, lon_min, lon_max) qui contient le cercle de rayon `rayon_m`."""
+    dlat = rayon_m / 111320
+    dlon = rayon_m / (111320 * max(0.01, math.cos(math.radians(lat))))
+    return lat - dlat, lat + dlat, lon - dlon, lon + dlon
+
+
+def _filtres(commune=None, zone=None):
+    f = {"nature_mutation__exact": "Vente"}
+    if commune:
+        f["code_commune__exact"] = str(commune)
+    if zone:
+        f.update({"latitude__greater": round(zone[0], 6), "latitude__less": round(zone[1], 6),
+                  "longitude__greater": round(zone[2], 6), "longitude__less": round(zone[3], 6)})
+    return f
+
+
+def _page(rid, filtres, page):
+    q = urllib.parse.urlencode({**filtres, "page": page, "page_size": PAR_PAGE})
+    return _get_json(API_TABULAIRE.format(rid=rid) + "?" + q)
+
+
+def interroger_ressource(rid, filtres, paralleles=4):
+    """Toutes les lignes d'une ressource qui passent les filtres, page par page."""
+    p1 = _page(rid, filtres, 1)
+    lignes = list(p1.get("data") or [])
+    total = (p1.get("meta") or {}).get("total") or len(lignes)
+    n_pages = min(PAGES_MAX, math.ceil(total / PAR_PAGE))
+    if math.ceil(total / PAR_PAGE) > PAGES_MAX:
+        print(f"[dvf] {total} lignes dans la zone : seules les {PAGES_MAX * PAR_PAGE} premières sont lues",
+              file=sys.stderr)
+    if n_pages > 1:
+        with cf.ThreadPoolExecutor(paralleles) as ex:
+            for d in ex.map(lambda p: _page(rid, filtres, p), range(2, n_pages + 1)):
+                lignes.extend(d.get("data") or [])
+    return lignes
+
+
+def charger(communes=None, annees=(), lat=None, lon=None, rayon=None):
+    """Lignes DVF des années demandées, interrogées en ligne (rien n'est téléchargé).
+
+    Avec `lat`, `lon` et `rayon` : les ventes du carré autour du bien, toutes communes confondues
+    (les communes voisines viennent d'elles-mêmes). Sinon : les ventes des communes données.
+    """
+    ress = ressources_par_annee()
+    if lat is not None and lon is not None and rayon:
+        requetes = [_filtres(zone=carre(lat, lon, rayon))]
+    else:
+        requetes = [_filtres(commune=c) for c in (communes or [])]
+    taches = []
+    for a in annees:
+        rids = ress.get(int(a))
+        if not rids:
+            print(f"[dvf] {a} : pas encore publié sur data.gouv.fr", file=sys.stderr)
+            continue
+        taches += [(a, rid, f) for rid in rids for f in requetes]
+
+    def une(t):
+        a, rid, f = t
+        try:
+            return interroger_ressource(rid, f)
+        except Exception as e:
+            print(f"[dvf] {a} indisponible ({e})", file=sys.stderr)
+            return []
+
+    lignes = []
+    with cf.ThreadPoolExecutor(3) as ex:  # trois années à la fois, sans charger l'API
+        for ls in ex.map(une, taches):
+            lignes.extend(ls)
+    return lignes
 
 
 def _f(v):
@@ -99,10 +195,10 @@ def recomposer(lignes, type_bien):
             continue
         terrain = sum(_f(l.get("surface_terrain")) or 0 for l in {l.get("id_parcelle"): l for l in ls}.values())
         dependances = sum(1 for (t, *_), _l in locaux.items() if t == "Dépendance")
-        adresse = " ".join(x for x in (p.get("adresse_numero"), p.get("adresse_suffixe"), p.get("adresse_nom_voie")) if x)
+        adresse = " ".join(str(x) for x in (p.get("adresse_numero"), p.get("adresse_suffixe"), p.get("adresse_nom_voie")) if x)
         ventes.append({
             "id_mutation": mid,
-            "date": p["date_mutation"],
+            "date": str(p["date_mutation"])[:10],
             "prix": prix,
             "surface": surf,
             "carrez": _f(p.get("lot1_surface_carrez")),
@@ -111,10 +207,10 @@ def recomposer(lignes, type_bien):
             "dependances": dependances,
             "prix_m2": round(prix / surf),
             "adresse": f"{adresse}, {p.get('code_postal', '')} {p.get('nom_commune', '')}".strip(", "),
-            "code_commune": p.get("code_commune"),
+            "code_commune": str(p.get("code_commune") or "") or None,
             "lat": lat,
             "lon": lon,
-            "source": "DVF (DGFiP), fichiers geo-dvf, data.gouv.fr",
+            "source": "DVF (DGFiP), DVF géolocalisées, data.gouv.fr",
         })
     return ventes
 
@@ -126,23 +222,55 @@ def distance_m(lat1, lon1, lat2, lon2):
     return 2 * R_TERRE * math.asin(math.sqrt(a))
 
 
-def lire_csv(chemins):
+def lignes_mcp(texte):
+    """Lignes d'une réponse texte de l'outil `query_resource_data` du MCP data.gouv.fr
+    (« Row 1: » puis une ligne « colonne: valeur » par champ)."""
     lignes = []
-    for c in chemins:
-        ouvrir = gzip.open if c.endswith(".gz") else open
-        with ouvrir(c, "rt", encoding="utf-8") as f:
-            lignes.extend(csv.DictReader(f))
+    for bloc in re.split(r"^\s*Row \d+:\s*$", texte, flags=re.M)[1:]:
+        d = {}
+        for l in bloc.splitlines():
+            m = re.match(r"^\s{2,}([a-z_0-9]+): ?(.*)$", l)
+            if m:
+                d[m.group(1)] = m.group(2).strip()
+            elif l.strip() and d:
+                break  # fin du bloc de données (pied de réponse)
+        if d.get("id_mutation"):
+            lignes.append(d)
     return lignes
 
 
-def charger(communes, annees, cache=None):
+def lire(chemins):
+    """Relit des lignes DVF déjà obtenues, sans appel réseau :
+    - réponses du MCP data.gouv.fr (`query_resource_data`), texte brut ou JSON {"result": "..."} ;
+    - JSON de l'API tabulaire (objets {"data": [...]}) ou liste de lignes ;
+    - CSV au format geo-dvf fourni par l'utilisateur (.csv ou .csv.gz)."""
     lignes = []
-    for c in communes:
-        for a in annees:
-            t = telecharger(c, a, cache)
-            if t:
-                lignes.extend(csv.DictReader(io.StringIO(t)))
+    for c in chemins or []:
+        if c.endswith((".csv", ".gz")):
+            ouvrir = gzip.open if c.endswith(".gz") else open
+            with ouvrir(c, "rt", encoding="utf-8") as f:
+                lignes.extend(csv.DictReader(f))
+            continue
+        with open(c, encoding="utf-8") as f:
+            texte = f.read()
+        try:
+            d = json.loads(texte)
+        except ValueError:
+            lignes.extend(lignes_mcp(texte))
+            continue
+        for bloc in (d if isinstance(d, list) else [d]):
+            if isinstance(bloc, dict) and isinstance(bloc.get("result"), str):
+                lignes.extend(lignes_mcp(bloc["result"]))
+            elif isinstance(bloc, dict) and "data" in bloc:
+                lignes.extend(bloc["data"])
+            elif isinstance(bloc, dict):
+                lignes.append(bloc)
+            elif isinstance(bloc, str):
+                lignes.extend(lignes_mcp(bloc))
     return lignes
+
+
+lire_csv = lire  # nom historique
 
 
 def _annees(spec):
@@ -210,6 +338,23 @@ def comparables(lignes, type_bien, lat=None, lon=None, rayon=500, surface=None, 
             "date_valeur": dv.isoformat()}
 
 
+def rechercher(type_bien, lat, lon, annees, rayon=500, rayon_max=2000, minimum=8, **criteres):
+    """Interroge DVF autour du bien et sélectionne les comparables.
+
+    On ne demande d'abord que le carré du rayon de départ ; s'il manque des ventes, on élargit
+    par paliers (× 1,5) jusqu'à `rayon_max`, en réinterrogeant l'API à chaque palier.
+    `criteres` : surface, tolerance, pieces, date_valeur, anterieures_seulement (cf. comparables()).
+    """
+    r = rayon
+    while True:
+        lignes = charger(annees=annees, lat=lat, lon=lon, rayon=r)
+        res = comparables(lignes, type_bien, lat, lon, r, rayon_max=r, minimum=minimum, **criteres)
+        if len(res["retenues"]) >= minimum or r >= rayon_max:
+            res["elargi"] = r != rayon
+            return res
+        r = min(rayon_max, int(r * 1.5))
+
+
 def indexer(ventes, taux_annuel, date_valeur):
     """Ramène chaque prix au m² à la date de valeur (taux composé)."""
     dv = dt.date.fromisoformat(date_valeur)
@@ -231,7 +376,8 @@ def statistiques(ventes, cle="prix_m2"):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Comparables DVF autour d'un bien")
     ap.add_argument("--commune", nargs="*", default=[], help="code(s) INSEE (75111 pour Paris 11e)")
-    ap.add_argument("--csv", nargs="*", default=[], help="fichiers geo-dvf déjà téléchargés (mode hors ligne)")
+    ap.add_argument("--fichiers", "--csv", nargs="*", default=[],
+                    help="lignes déjà obtenues (JSON du MCP data.gouv.fr, ou CSV fourni) au lieu d'interroger l'API")
     ap.add_argument("--annees", default=f"{dt.date.today().year-4}-{dt.date.today().year}")
     ap.add_argument("--type", choices=list(TYPES), default="appartement")
     ap.add_argument("--lat", type=float)
@@ -243,11 +389,15 @@ def main(argv=None):
     ap.add_argument("--anterieures", action="store_true", help="seulement les ventes antérieures à la date de valeur")
     ap.add_argument("--sortie", help="fichier JSON de sortie (sinon stdout)")
     a = ap.parse_args(argv)
-    if not a.csv and not a.commune:
-        ap.error("--commune ou --csv requis")
-    lignes = lire_csv(a.csv) if a.csv else charger(a.commune, _annees(a.annees))
-    res = comparables(lignes, a.type, a.lat, a.lon, a.rayon, a.surface, pieces=a.pieces,
-                      date_valeur=a.date_valeur, anterieures_seulement=a.anterieures)
+    crit = dict(surface=a.surface, pieces=a.pieces, date_valeur=a.date_valeur, anterieures_seulement=a.anterieures)
+    if a.fichiers:
+        res = comparables(lire(a.fichiers), a.type, a.lat, a.lon, a.rayon, **crit)
+    elif a.lat is not None and a.lon is not None:
+        res = rechercher(a.type, a.lat, a.lon, _annees(a.annees), a.rayon, **crit)
+    elif a.commune:
+        res = comparables(charger(a.commune, _annees(a.annees)), a.type, None, None, a.rayon, **crit)
+    else:
+        ap.error("--lat/--lon, --commune ou --fichiers requis")
     res["tendance_annuelle"] = tendance_annuelle(res["retenues"])
     res["statistiques"] = statistiques(res["retenues"])
     txt = json.dumps(res, ensure_ascii=False, indent=2)

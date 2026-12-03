@@ -212,7 +212,7 @@ def tableau_comparables(ventes, n=15):
     return {"type": "tableau", "colonnes": ["Date", "Adresse", "m²", "P.", "Prix €", "€/m²", "€/m² indexé", "Dist. m"],
             "lignes": lignes, "brut": brut, "largeurs": [0.11, 0.33, 0.06, 0.04, 0.12, 0.1, 0.12, 0.08],
             "note": f"{len(ventes)} ventes retenues" + (f", les {n} plus proches affichées ; liste complète dans l'export Excel." if len(ventes) > n else ".")
-                    + " Source : DVF (DGFiP), fichiers geo-dvf, data.gouv.fr."}
+                    + " Source : DVF (DGFiP), DVF géolocalisées, data.gouv.fr (interrogées en ligne)."}
 
 
 def tableau_bareme(lignes):

@@ -48,6 +48,58 @@ class TestDvf(unittest.TestCase):
         self.assertTrue(all(x["date"] <= "2023-12-31" for x in c["retenues"]))
 
 
+class TestDvfEnLigne(unittest.TestCase):
+    """Interrogation de l'API tabulaire, simulée : aucun appel réseau dans les tests."""
+
+    def setUp(self):
+        self.lignes = D.lire_csv([fabriquer(os.path.join(tempfile.mkdtemp(), "dvf.csv"))])
+        self.urls = []
+        self._get, self._ress = D._get_json, D.ressources_par_annee
+
+        def faux_get(url, **_):
+            self.urls.append(url)
+            page = int(url.split("page=")[1].split("&")[0])
+            return {"data": self.lignes[(page - 1) * 30: page * 30], "meta": {"total": len(self.lignes)}}
+
+        D._get_json = faux_get
+        D.ressources_par_annee = lambda: {2025: ["RID"]}
+        D.PAR_PAGE = 30
+
+    def tearDown(self):
+        D._get_json, D.ressources_par_annee, D.PAR_PAGE = self._get, self._ress, 200
+
+    def test_carre_autour_du_bien_et_pagination(self):
+        lignes = D.charger(annees=[2024, 2025], lat=LAT, lon=LON, rayon=500)
+        self.assertEqual(len(lignes), len(self.lignes), "toutes les pages sont lues")
+        self.assertTrue(all("latitude__greater" in u and "nature_mutation__exact=Vente" in u for u in self.urls))
+        self.assertTrue(all("RID" in u for u in self.urls), "2024 absent du catalogue : ignoré")
+
+    def test_rechercher(self):
+        c = D.rechercher("appartement", LAT, LON, [2025], 500, surface=62, date_valeur="2026-01-01")
+        self.assertGreater(len(c["retenues"]), 0)
+        self.assertIn("BAS", {e["id_mutation"] for e in c["ecartees"]})
+
+    def test_carre(self):
+        a, b, c, d = D.carre(48.86, 2.37, 1000)
+        self.assertAlmostEqual(D.distance_m(a, 2.37, b, 2.37), 2000, delta=5)
+        self.assertAlmostEqual(D.distance_m(48.86, c, 48.86, d), 2000, delta=5)
+
+
+class TestLectureMcp(unittest.TestCase):
+    def test_reponse_texte_du_mcp(self):
+        lignes = D.lire_csv([fabriquer(os.path.join(tempfile.mkdtemp(), "dvf.csv"))])
+        texte = "Querying resource: DVF 2025\n\nData (%d rows):\n" % len(lignes)
+        for i, l in enumerate(lignes, 1):
+            texte += f"  Row {i}:\n" + "".join(f"    {k}: {v}\n" for k, v in l.items())
+        texte += "\n📄 More data available. Use page=2 to see the next page.\n"
+        chemin = os.path.join(tempfile.mkdtemp(), "dvf-2025-p1.txt")
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write(texte)
+        relues = D.lire([chemin])
+        self.assertEqual(len(relues), len(lignes))
+        self.assertEqual(D.recomposer(relues, "appartement"), D.recomposer(lignes, "appartement"))
+
+
 class TestBareme(unittest.TestCase):
     def test_hors_plage_sans_justification(self):
         with self.assertRaises(B.HorsPlage):

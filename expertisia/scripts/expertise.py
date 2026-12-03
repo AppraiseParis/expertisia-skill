@@ -172,11 +172,15 @@ def main(argv=None):
             comps = json.load(f)
     else:
         an = int(date_valeur[:4])
-        lignes = (D.lire_csv(dos["dvf_csv"]) if dos.get("dvf_csv") else
-                  D.charger([bien["code_commune"]] + dos.get("communes_voisines", []), range(an - 4, an + 1)))
-        comps = D.comparables(lignes, bien.get("type", "appartement"), bien["lat"], bien["lon"],
-                              dos.get("rayon", 500), bien["surface"], pieces=bien.get("pieces"),
-                              date_valeur=date_valeur, anterieures_seulement=fiscale)
+        crit = dict(surface=bien["surface"], pieces=bien.get("pieces"), date_valeur=date_valeur,
+                    anterieures_seulement=fiscale)
+        fichiers = dos.get("dvf_fichiers") or dos.get("dvf_csv")
+        if fichiers:  # lignes déjà obtenues (MCP data.gouv.fr) : pas d'appel réseau
+            comps = D.comparables(D.lire(fichiers), bien.get("type", "appartement"), bien["lat"], bien["lon"],
+                                  dos.get("rayon", 500), **crit)
+        else:  # API tabulaire data.gouv.fr, carré autour du bien
+            comps = D.rechercher(bien.get("type", "appartement"), bien["lat"], bien["lon"],
+                                 range(an - 4, an + 1), dos.get("rayon", 500), **crit)
         with open(cf, "w", encoding="utf-8") as f:
             json.dump(comps, f, ensure_ascii=False, indent=1)
 

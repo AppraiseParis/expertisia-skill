@@ -43,7 +43,9 @@ Dans Claude (application web ou de bureau) : compressez le dossier `expertisia/`
 
 Dans Claude Code : copiez le dossier dans `~/.claude/skills/` (pour tous vos projets) ou dans `.claude/skills/` d'un projet.
 
-Dans ChatGPT : le format `SKILL.md` est le même, importez le même `.zip`. L'environnement d'exécution de ChatGPT n'a pas accès à internet ; le skill demande alors les fichiers DVF de la commune, à télécharger sur data.gouv.fr.
+Dans ChatGPT : le format `SKILL.md` est le même, importez le même `.zip`.
+
+Les ventes DVF ne sont jamais téléchargées. Le script interroge l'API de data.gouv.fr et ne demande que les ventes du secteur du bien, année par année. Quand l'environnement d'exécution n'a pas accès à internet (c'est le cas de ChatGPT), l'assistant passe par le serveur MCP public de data.gouv.fr (`https://mcp.data.gouv.fr/mcp`), à ajouter comme connecteur. La marche à suivre est dans `expertisia/references/dvf.md`.
 
 En ligne de commande, sans assistant :
 
@@ -63,7 +65,7 @@ Cette version traite les logements. Commerces, bureaux, terrains, immeubles enti
 
 ## Le socle commun
 
-`expertisia/scripts/immo_commun/` est partagé par les trois skills (Renta, AVM, Expertisia) et recopié à l'identique dans chacun pour qu'ils s'installent seuls. Il contient la récupération des ventes DVF, le géocodage, le chargement du barème YAML, la consigne de lecture des pièces, l'export PDF et Excel et l'envoi par e-mail. Sa version est dans `immo_commun/VERSION`. Une correction faite ici doit être reportée dans les deux autres dépôts.
+`expertisia/scripts/immo_commun/` est partagé par les trois skills (Renta, AVM, Expertisia) et recopié à l'identique dans chacun pour qu'ils s'installent seuls. Il contient l'interrogation des ventes DVF, le géocodage, le chargement du barème YAML, la consigne de lecture des pièces, l'export PDF et Excel et l'envoi par e-mail. Sa version est dans `immo_commun/VERSION`. Une correction faite ici doit être reportée dans les deux autres dépôts.
 
 ## Tests
 
