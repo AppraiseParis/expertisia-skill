@@ -412,6 +412,21 @@ class TestDonneesPubliques(unittest.TestCase):
         self.brancher([])
         self.assertFalse(DP.zonage_tlv("23096")["valeur"])  # commune absente du fichier : hors zonage
 
+    def test_encadrement(self):
+        r = self.brancher([("opendata.paris.fr", {"results": [
+            {"annee": "2025", "nom_quartier": "Folie-Méricourt", "epoque": "Avant 1946", "ref": 24.9, "max": 29.9, "min": 17.4},
+            {"annee": "2025", "nom_quartier": "Folie-Méricourt", "epoque": "Apres 1990", "ref": 23.0, "max": 27.6, "min": 16.1},
+            {"annee": "2024", "nom_quartier": "Folie-Méricourt", "epoque": "Avant 1946", "ref": 30.0, "max": 36.0, "min": 21.0}]})])
+        e = DP.encadrement("75111", 48.86, 2.37, 6)
+        self.assertEqual((e["detail"]["plafond"], e["millesime"], e["detail"]["pieces"]), (29.9, "arrêté 2025", 4))
+        self.assertIn("piece%3D4", r.appels[0])
+        self.assertIn("complément de loyer", DP.texte("encadrement", e))
+        b = DP.encadrement("33063")
+        self.assertTrue(b["valeur"])
+        self.assertIsNone(b["detail"]["plafond"])  # plafond non inventé hors Paris
+        self.assertFalse(DP.encadrement("23096")["valeur"])
+        self.assertEqual(DP._epoque(1970), "1946-1970")
+
     def test_loyer_annonce_segment_puis_repli(self):
         ligne = {"loypredm2": "12.345", "lwr.IPm2": "10.1", "upr.IPm2": "15.2", "nbobs_com": 140, "LIBGEO": "X"}
         self.brancher([(DP.RES["loyers_app"][0], {"data": [ligne]})])  # le segment 3 pièces et plus est vide

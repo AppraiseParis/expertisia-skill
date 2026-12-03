@@ -144,6 +144,66 @@ def zonage_tlv(insee):
     return ok(False, SRC_TLV, RES["tlv"][1], "zonage en vigueur", zonage="commune hors zonage tendu")
 
 
+# ── 2 bis. Encadrement du niveau des loyers ──────────────────────────────────
+SRC_ENC = "Encadrement des loyers : arrêtés préfectoraux (loi ELAN, art. 140, prolongé jusqu'en 2028)"
+URL_ENC = "https://www.service-public.fr/particuliers/vosdroits/F1314"
+SRC_ENC_PARIS = "Ville de Paris — loyers de référence de l'encadrement (arrêté préfectoral annuel)"
+URL_ENC_PARIS = "https://opendata.paris.fr/explore/dataset/logement-encadrement-des-loyers/"
+API_ENC_PARIS = "https://opendata.paris.fr/api/explore/v2.1/catalog/datasets/logement-encadrement-des-loyers/records?"
+# Communes où un arrêté fixe des loyers de référence (en plus de Paris et des arrondissements de Lyon).
+# Liste reprise de l'application, à tenir à jour : une commune absente ne déclenche rien.
+COMMUNES_ENCADREES = {
+    "69266": "Villeurbanne", "59350": "Lille", "33063": "Bordeaux", "34172": "Montpellier", "38185": "Grenoble",
+    **{c: "Plaine Commune" for c in ("93066", "93001", "93027", "93031", "93039", "93059", "93070", "93072", "93081")},
+    **{c: "Est Ensemble" for c in ("93006", "93008", "93010", "93061", "93045", "93048", "93053", "93055", "93063")},
+    **{c: "Pays basque" for c in ("64102", "64122", "64024", "64145", "64483", "64265")},
+}
+
+
+def _territoire_encadre(insee):
+    c = str(insee or "")
+    if re.match(r"^751(0[1-9]|1\d|20)$", c) or c == "75056":
+        return "Paris"
+    if re.match(r"^6938[1-9]$", c):
+        return "Lyon"
+    return COMMUNES_ENCADREES.get(c)
+
+
+def _epoque(annee):
+    if not annee:
+        return None
+    a = int(annee)
+    return "Avant 1946" if a < 1946 else "1946-1970" if a <= 1970 else "1971-1990" if a <= 1990 else "Apres 1990"
+
+
+@protege(SRC_ENC, URL_ENC)
+def encadrement(insee, lat=None, lon=None, pieces=None, annee_construction=None, meuble=False):
+    """Loyer de référence majoré (plafond, €/m²/mois hors charges) quand il est publié en données ouvertes (Paris) ;
+    ailleurs, dit seulement si la commune est encadrée, sans inventer de plafond."""
+    t = _territoire_encadre(insee)
+    if not t:
+        return ok(False, SRC_ENC, URL_ENC, "liste de l'application, 2026", territoire=None)
+    if t != "Paris" or lat is None or lon is None:
+        return ok(True, SRC_ENC, URL_ENC, "liste de l'application, 2026", territoire=t, plafond=None)
+    filtre = [f"intersects(geo_shape, geom'POINT({lon:.6f} {lat:.6f})')", f"piece={min(max(int(pieces or 1), 1), 4)}",
+              f"meuble_txt='{'meublé' if meuble else 'non meublé'}'"]
+    ep = _epoque(annee_construction)
+    if ep:
+        filtre.append(f"epoque='{ep}'")
+    q = urllib.parse.urlencode({"where": " and ".join(filtre), "order_by": "annee desc", "limit": 8,
+                                "select": "annee,nom_quartier,epoque,ref,max,min"})
+    res = _get(API_ENC_PARIS + q).get("results") or []
+    if not res:
+        return indisponible("aucun loyer de référence trouvé pour ce quartier", SRC_ENC_PARIS, URL_ENC_PARIS)
+    an = res[0]["annee"]
+    res = [r for r in res if r["annee"] == an]
+    haut = max(r["max"] for r in res)  # époque inconnue : le plafond le plus élevé du quartier, signalé
+    return ok(True, SRC_ENC_PARIS, URL_ENC_PARIS, f"arrêté {an}", territoire="Paris", plafond=haut,
+              reference=max(r["ref"] for r in res), quartier=res[0].get("nom_quartier"),
+              epoque=ep or "inconnue (plafond le plus élevé des époques)", pieces=min(int(pieces or 1), 4),
+              meuble=bool(meuble))
+
+
 # ── 3. Loyers d'annonce (DHUP) ───────────────────────────────────────────────
 SRC_LOY = "DHUP — Carte des loyers, indicateurs de loyers d'annonce par commune (2025)"
 
@@ -421,13 +481,14 @@ def irl():
 
 # ── Collecte et rubrique ─────────────────────────────────────────────────────
 PROFILS = {
-    "renta": ("taxe_fonciere", "zonage_tlv", "loyers_annonce", "dpe", "vacance", "population", "statistiques_dvf", "irl"),
+    "renta": ("taxe_fonciere", "zonage_tlv", "encadrement", "loyers_annonce", "dpe", "vacance", "population", "statistiques_dvf", "irl"),
     "avm": ("taxe_fonciere", "dpe", "argiles", "bruit", "antennes", "statistiques_dvf", "population", "zonage_tlv"),
-    "expertisia": ("taxe_fonciere", "zonage_tlv", "loyers_annonce", "dpe", "argiles", "bruit", "antennes",
+    "expertisia": ("taxe_fonciere", "zonage_tlv", "encadrement", "loyers_annonce", "dpe", "argiles", "bruit", "antennes",
                    "statistiques_dvf", "vacance", "population", "irl"),
 }
 LIBELLES = {
     "taxe_fonciere": "Taux global de taxe foncière (TFB)", "zonage_tlv": "Zone tendue (zonage TLV)",
+    "encadrement": "Encadrement du niveau des loyers",
     "loyers_annonce": "Loyer d'annonce de la commune (référence)", "dpe": "DPE publié à l'adresse",
     "argiles": "Retrait-gonflement des argiles", "bruit": "Bruit des grandes infrastructures (Lden)",
     "antennes": "Antennes de téléphonie en service à moins de 500 m", "statistiques_dvf": "Ventes DVF de la commune (logements)",
@@ -441,6 +502,8 @@ def collecter(bien, profil):
     dep = (str(insee)[:3] if str(insee).startswith("97") else str(insee)[:2]) if insee else None
     appels = {
         "taxe_fonciere": lambda: taxe_fonciere(insee), "zonage_tlv": lambda: zonage_tlv(insee),
+        "encadrement": lambda: encadrement(insee, lat, lon, bien.get("pieces"), bien.get("annee_construction"),
+                                           bien.get("meuble", False)),
         "loyers_annonce": lambda: loyers_annonce(insee, bien.get("type", "appartement"), bien.get("pieces")),
         "dpe": lambda: dpe(bien.get("adresse_normalisee") or bien.get("adresse"), insee, bien.get("surface"), bien.get("numero_dpe")),
         "argiles": lambda: argiles(lat, lon), "bruit": lambda: bruit(lat, lon, dep), "antennes": lambda: antennes(lat, lon),
@@ -477,7 +540,16 @@ def texte(k, r):
     if k == "taxe_fonciere":
         return f"{_nb(v, 2)} % ({d.get('commune')})"
     if k == "zonage_tlv":
-        return ("oui" if v else "non") + f" — {d.get('zonage')}" + (" : encadrement des loyers possible, à vérifier auprès de la commune" if v else "")
+        return ("oui" if v else "non") + f" — {d.get('zonage')}" + (" : hausse de loyer encadrée à la relocation" if v else "")
+    if k == "encadrement":
+        if not v:
+            return "non : pas d'arrêté fixant des loyers de référence dans la commune"
+        if d.get("plafond"):
+            return (f"oui, quartier {d.get('quartier')} : loyer de référence majoré {_nb(d['plafond'], 1)} €/m²/mois hors charges "
+                    f"(référence {_nb(d.get('reference'), 1)} ; {d.get('pieces')} pièce(s), {'meublé' if d.get('meuble') else 'vide'}, "
+                    f"construction {d.get('epoque')}). Un loyer au-dessus exige un complément de loyer justifié")
+        return (f"oui ({d.get('territoire')}) : loyers de référence fixés par arrêté, non repris ici ; vérifiez le plafond "
+                "sur le simulateur officiel du territoire")
     if k == "loyers_annonce":
         return (f"{_nb(v, 2)} €/m²/mois charges comprises, intervalle {_nb(d.get('bas'), 2)} à {_nb(d.get('haut'), 2)} "
                 f"({d.get('segment')}, {d.get('observations')} annonces). Référence publique, pas un loyer proposé")
