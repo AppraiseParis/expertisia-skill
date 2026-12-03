@@ -27,8 +27,11 @@ def lancer(dossier, marche=None):
     if r.returncode == 0:
         with open(os.path.join(tmp, "s", "resultat.json"), encoding="utf-8") as f:
             res = json.load(f)
-        with open(os.path.join(tmp, "s", "comparables.json"), encoding="utf-8") as f:
-            res["_comparables"] = json.load(f)
+        cj = os.path.join(tmp, "s", "comparables.json")
+        res["_comparables"] = {}
+        if os.path.exists(cj):
+            with open(cj, encoding="utf-8") as f:
+                res["_comparables"] = json.load(f)
         with open(os.path.join(tmp, "s", "rapport.json"), encoding="utf-8") as f:
             res["_rapport"] = json.load(f)
     return r, res
@@ -318,6 +321,51 @@ class TestExpertise(unittest.TestCase):
         d["dcf"] = self.H
         r, _ = lancer(d)
         self.assertIn("aucun loyer à projeter", r.stderr)
+
+    # ── lot 2 : immeuble de rapport en bloc ─────────────────────────────────
+    def immeuble(self, **maj):
+        with open(os.path.join(SKILL, "exemples", "dossier-immeuble.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        d["bien"].update(lat=LAT, lon=LON, code_commune="75111")
+        d["donnees_publiques"] = {}
+        d.update(maj)
+        return d
+
+    def test_immeuble_parite_application(self):
+        # Valeur rendue par calculerImmeuble de l'application sur les mêmes saisies (node, 03/12/2026).
+        _, r = lancer(self.immeuble())
+        self.assertEqual(r["valeur_retenue"], 2765263)
+        self.assertEqual((r["chiffres"]["valeur_comparaison"], r["chiffres"]["valeur_decoupe"]), (2820000, 2875296))
+        self.assertEqual(r["fiabilite"], 85)
+        m = {x["id"]: x for x in r["methodes"]}
+        self.assertEqual((m["capitalisation"]["poids"], m["decoupe"]["poids"], m["dcf"]["poids"]), (1.0, 0.0, 0.0))
+        self.assertTrue(any("préemption" in x for x in r["_rapport"]["sections"]["reserves"]["blocs"][0]["elements"]))
+        self.assertEqual(r["_comparables"], {}, "pas de ventes DVF pour un immeuble en bloc")
+
+    def test_immeuble_dcf_principal_et_bail_a_construction(self):
+        d = self.immeuble(dcf={**self.H, "mode": "principal", "duree": 8})
+        d["immeuble"] = {"loyers_en_place": 60000, "vacance_impayes": 5, "charges_non_recuperables": 9000, "taux_capitalisation": 5.5}
+        d["bien"]["surface"] = 300
+        _, r = lancer(d)
+        self.assertEqual(r["valeur_retenue"], 898109)
+        self.assertEqual(r["methodes"][0]["nom"], "Actualisation des flux")
+        d = self.immeuble(dcf=self.H, droit={"type": "bail_construction", "duree_restante": 22, "redevance": 8000})
+        d["immeuble"] = {"loyers_en_place": 90000, "vacance_impayes": 2, "charges_non_recuperables": 12000,
+                         "taux_capitalisation": 5, "travaux": 30000}
+        d["bien"]["surface"] = 450
+        _, r = lancer(d)
+        self.assertEqual(r["valeur_retenue"], 867717)
+
+    def test_immeuble_saisie_manquante(self):
+        d = self.immeuble()
+        del d["immeuble"]["taux_capitalisation"]
+        r, _ = lancer(d)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("taux de capitalisation en bloc", r.stderr)
+        d = self.immeuble()
+        del d["immeuble"]["decoupe"]["frais"]
+        r, _ = lancer(d)
+        self.assertIn("frais, délais et marge", r.stderr)
 
     def test_controle_piece_principale(self):
         d = base()

@@ -19,6 +19,8 @@ champs:
   parking:            {libelle: Nombre de places de parking ou boxes, type: entier}
   annexes:            {libelle: "Balcon, terrasse, loggia, jardin : nature et surface", type: texte}
   occupation:         {libelle: Occupation, type: choix, options: [libre, loue]}
+  immeuble.loyers_en_place: {libelle: "Immeuble : total annuel des loyers hors charges quittancés, d'après l'état locatif", type: nombre, consigne: "montant écrit dans une pièce, jamais estimé"}
+  immeuble.charges_non_recuperables: {libelle: "Immeuble : charges annuelles restant au propriétaire (taxe foncière, assurance, gestion, entretien)", type: nombre, consigne: "d'après les comptes ou avis, montant écrit, jamais estimé"}
   loyer_annuel_hc:    {libelle: Loyer annuel hors charges stipulé au bail, type: nombre}
   bail_date:          {libelle: Date de prise d'effet du bail, type: date}
   bail_type:          {libelle: "Type de bail (nu, meublé, commercial, loi 1948…)", type: texte}
