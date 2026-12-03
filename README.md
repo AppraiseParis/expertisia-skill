@@ -48,7 +48,7 @@ Un coefficient sorti de sa plage est refusé s'il n'est pas justifié par écrit
 | Maison | comparaison directe (DVF) | capitalisation, sol + construction, actualisation des flux sans poids | couvert |
 | Immeuble de rapport (en bloc) | capitalisation du revenu net de l'état locatif (ou actualisation des flux, au choix de l'expert) | comparaison d'immeubles entiers, contrôle par la découpe, actualisation des flux | couvert |
 | Terrain à bâtir | comparaison des terrains à bâtir (DVF) ; compte à rebours promoteur dès qu'une surface de plancher est saisie | l'autre méthode, sans poids | couvert |
-| Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative | droit au bail, actualisation des flux | à venir (lot 4) |
+| Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative de renouvellement (surfaces pondérées, six cas selon le bail) | comparaison de murs, taux d'effort, actualisation des flux ; droit au bail et indemnité d'éviction chiffrés à part | couvert |
 | Bureaux | capitalisation du loyer | comparaison, actualisation des flux | à venir (lot 5) |
 | Hôtel (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
 | EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
@@ -65,6 +65,18 @@ L'immeuble entier s'évalue en bloc (`scripts/moteurs/immeuble.py`). Le revenu n
 ## Terrain à bâtir
 
 Le terrain s'évalue d'abord par comparaison avec les ventes de terrains à bâtir du secteur (`scripts/moteurs/terrain.py`). Ce sont les ventes DVF de nature « terrains à bâtir » sans local bâti, sur les trois années précédant la date de valeur : la commune d'abord, puis environ 5 km autour si elle en compte moins de cinq. Le prix retenu est la médiane au m², calculée sur les parcelles de taille voisine quand il y en a assez. L'expert peut saisir son propre prix de référence. Un terrain plus d'une fois et demie plus grand que la parcelle courante s'évalue par zones de valeur décroissante s'il n'est pas divisible : l'expert dit s'il l'est et donne le coefficient du surplus. Dès qu'une surface de plancher est saisie, le compte à rebours promoteur (Charte III-2.8) devient la méthode principale et la comparaison reste en contrôle. L'expert fournit le prix de vente du neuf, le coût de construction, le rendement plancher/habitable, les honoraires, les frais généraux, la marge, les taxes et les frais d'acquisition. Un champ manquant arrête le calcul. Un bilan négatif est signalé et la valeur repose alors sur la comparaison. Parité vérifiée à l'euro avec l'application sur trois dossiers.
+
+## Murs de commerce, locaux d'activité, entrepôts
+
+Les murs s'évaluent par le revenu (`scripts/moteurs/commerce.py`). Le revenu retenu est la valeur locative de renouvellement (C. com. L.145-33), pas un loyer de marché. Un loyer plus élevé y revient au renouvellement ; un loyer plus bas n'y monte qu'en cas de déplafonnement. Les surfaces sont pondérées zone par zone selon le format : boutique, moyenne ou grande surface, centre commercial, retail park, entrepôt, local d'activité. Le moteur signale un coefficient hors de la fourchette usuelle et ne l'accepte qu'avec une justification. La valeur suit la grille des six cas :
+- local libre en secteur actif, droit d'entrée obtenable compris ;
+- local libre en secteur secondaire, vacance déduite ;
+- local occupé à un loyer proche de la valeur locative ;
+- local occupé à un loyer supérieur, le surloyer étant actualisé jusqu'à l'échéance ;
+- local occupé à un loyer inférieur avec déplafonnement probable, le sous-loyer étant déduit, avec l'étalement de 10 % par an de l'article L.145-34 si le bail ne l'écarte pas ;
+- local occupé à un loyer inférieur et plafonné.
+
+Trois recoupements restent sans poids : le prix de murs comparables, le taux d'effort de l'exploitant pour les moyennes et grandes surfaces, et l'actualisation des flux. Le droit au bail et l'indemnité d'éviction (C. com. L.145-14 : perte ou transfert du fonds, remploi, trouble commercial, déménagement) sont chiffrés à part et ne modifient pas la valeur des murs. L'expert saisit la valeur locative de 1re zone, les coefficients, le taux et le coefficient de situation. Parité vérifiée à l'euro près avec l'application sur six dossiers, un par cas.
 
 ## La pondération des méthodes
 

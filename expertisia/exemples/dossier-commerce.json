@@ -1,0 +1,42 @@
+{
+  "titre": "Rapport d'expertise en valeur vénale",
+  "mission": {
+    "reference": "EX-2026-004",
+    "mandant": "SCI propriétaire des murs (exemple)",
+    "finalite": "vente",
+    "date_valeur": "2026-11-30",
+    "norme": "charte_fr",
+    "visite": "partielle",
+    "date_visite": "2026-11-24"
+  },
+  "bien": {
+    "adresse": "18 rue de la Roquette, 75011 Paris",
+    "type": "commerce",
+    "surface": 175
+  },
+  "commerce": {
+    "format": "boutique",
+    "zones": {
+      "z1": {"surface": 60, "coef": 1},
+      "z2": {"surface": 40, "coef": 0.9},
+      "annexes_rdc": {"surface": 25, "coef": 0.3},
+      "sous_sol_annexes": {"surface": 50, "coef": 0.2}
+    },
+    "valeur_locative_m2": 600,
+    "taux": 6.5,
+    "occupation": "occupe",
+    "loyer": 82000,
+    "annees": 4.5,
+    "indexation": 2,
+    "destination": "tous commerces sauf restauration",
+    "echeance": "2031-05-31",
+    "prix_murs_m2": 9000,
+    "droit_au_bail": {"mode": "perte", "coef": 6, "vl_marche": 90000, "fonds": 250000, "remploi": 10, "trouble": 15000}
+  },
+  "dcf": {"mode": "recoupement", "duree": 9, "taux_actualisation": 7, "taux_sortie": 6.25,
+          "croissance": 1.5, "frais_cession": 2, "provision_travaux": 1.5},
+  "droit": {"type": "pleine_propriete"},
+  "sources": {
+    "commerce.loyer": {"doc": "bail-commercial.pdf", "page": 3, "citation": "loyer annuel de quatre-vingt-deux mille euros (82 000 €) hors taxes et hors charges"}
+  }
+}

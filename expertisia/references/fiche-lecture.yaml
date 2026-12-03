@@ -23,6 +23,10 @@ champs:
   occupation:         {libelle: Occupation, type: choix, options: [libre, loue]}
   immeuble.loyers_en_place: {libelle: "Immeuble : total annuel des loyers hors charges quittancés, d'après l'état locatif", type: nombre, consigne: "montant écrit dans une pièce, jamais estimé"}
   immeuble.charges_non_recuperables: {libelle: "Immeuble : charges annuelles restant au propriétaire (taxe foncière, assurance, gestion, entretien)", type: nombre, consigne: "d'après les comptes ou avis, montant écrit, jamais estimé"}
+  commerce.loyer:     {libelle: "Murs de commerce : loyer annuel en place, hors taxes et hors charges", type: nombre, consigne: "bail commercial, dernier avenant ou dernière quittance"}
+  commerce.echeance:  {libelle: "Murs de commerce : date d'échéance du bail (AAAA-MM-JJ)", type: texte}
+  commerce.destination: {libelle: "Murs de commerce : destination ou activités autorisées par le bail", type: texte}
+  commerce.indexation_indice: {libelle: "Murs de commerce : indice de révision prévu au bail (ILC, ILAT, ICC)", type: texte}
   loyer_annuel_hc:    {libelle: Loyer annuel hors charges stipulé au bail, type: nombre}
   bail_date:          {libelle: Date de prise d'effet du bail, type: date}
   bail_type:          {libelle: "Type de bail (nu, meublé, commercial, loi 1948…)", type: texte}
