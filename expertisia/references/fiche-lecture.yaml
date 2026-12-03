@@ -35,6 +35,10 @@ champs:
   exploitation.unites: {libelle: "Établissement : nombre de lits, chambres ou logements", type: entier}
   exploitation.chiffre_affaires: {libelle: "Établissement : chiffre d'affaires hors taxes du dernier exercice", type: nombre, consigne: "comptes de l'exploitant"}
   exploitation.loyer: {libelle: "Établissement : loyer annuel en place, hors taxes", type: nombre, consigne: "bail ou dernier avenant"}
+  nature:             {libelle: "Viager : nature du logement vendu (appartement ou maison)", type: choix, options: [appartement, maison]}
+  viager.mode:        {libelle: "Viager : occupé par le crédirentier ou libre", type: choix, options: [occupe, libre], consigne: "acte ou projet d'acte de vente en viager"}
+  viager.credirentiers: {libelle: "Viager : sexe et âge à la date de valeur de chaque crédirentier (deux au plus)", type: texte, consigne: "acte de vente, pièce d'identité"}
+  viager.bouquet:     {libelle: "Viager : bouquet convenu ou envisagé", type: nombre, consigne: "acte ou projet d'acte ; 0 s'il n'y en a pas"}
   loyer_annuel_hc:    {libelle: Loyer annuel hors charges stipulé au bail, type: nombre}
   bail_date:          {libelle: Date de prise d'effet du bail, type: date}
   bail_type:          {libelle: "Type de bail (nu, meublé, commercial, loi 1948…)", type: texte}

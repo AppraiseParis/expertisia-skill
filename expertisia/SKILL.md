@@ -34,10 +34,10 @@ les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mette
 | EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer normatif (chiffre d'affaires × taux d'effort de la branche) | résultat brut d'exploitation, prix par unité, actualisation des flux | couvert |
 | Bien d'exception | comparaison élargie (offres ramenées de la négociation, dépendances, parc, coût de portage) | sol + construction sans poids, écartée pour un château | couvert |
 | Bien rural | somme des composantes (terres libres et louées, vignes, forêt, chasse, habitation, bâtiments) | capitalisation des fermages, sans poids | couvert |
-| Viager | valeur occupée, espérance de vie | bouquet et rente | à venir (lot 9) |
+| Viager (appartement ou maison) | valeur libre du logement, moins le droit d'usage et d'habitation actualisé (table de mortalité INSEE, une ou deux têtes) | bouquet et rente viagère ; barème fiscal de l'usufruit sans poids | couvert |
 
-Un type « à venir » est refusé par le script, qui liste les types calculés : dites-le à
-l'utilisateur plutôt que de le forcer en appartement ou en maison.
+Les onze types sont calculés. Un type inconnu est refusé par le script, qui liste les types
+calculés : dites-le à l'utilisateur plutôt que de le forcer en appartement ou en maison.
 
 ## Déroulé
 
@@ -55,7 +55,7 @@ commerce : confirmez-vous ? ». Vous ne décidez jamais seul.
 Le type confirmé fixe la liste des pièces à demander (`references/pieces-par-type.yaml`, socle
 commun plus pièces du type), les questions, le moteur de calcul et les rubriques du rapport. Il
 s'écrit dans `bien.type`, obligatoire : sans lui, ou avec un type inconnu, le script s'arrête et
-liste les types admis et ceux à venir.
+liste les types admis.
 
 Si l'utilisateur change de type en cours de route, reprenez les questions propres au nouveau
 type et gardez la trace du changement dans le dossier :
@@ -172,6 +172,13 @@ des bâtiments d'exploitation, travaux. Pour le recoupement des terres louées :
 taux. Les surfaces et le fermage se lisent dans le relevé parcellaire et le bail rural ; les prix
 viennent de l'expert (barème indicatif annuel, ventes Safer), jamais de vous. Modèle :
 `exemples/dossier-rural.json`.
+
+Pour un **viager**, écrivez `bien.type: viager` et la nature du logement dans `bien.nature`
+(appartement ou maison) : le logement est évalué libre comme d'habitude, puis le bloc `"viager": {…}`
+s'applique. Demandez le mode (occupé ou libre), le sexe et l'âge de chaque crédirentier (deux au
+plus, rente alors réversible), le taux technique, le bouquet et, pour un viager occupé, le loyer de
+marché mensuel du bien. L'âge et le bouquet se lisent dans l'acte ou le projet d'acte ; le taux et
+le loyer viennent de l'expert, jamais de vous. Modèle : `exemples/dossier-viager.json`.
 
 Les poids des méthodes suivent l'occupation (`bareme/ponderation.yaml` : 80/20 pour un bien libre,
 plage admise jusqu'à 90/10) ; l'expert peut les changer
