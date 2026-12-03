@@ -162,13 +162,81 @@ class TestExpertise(unittest.TestCase):
 
     def test_ponderation_expert_justifiee(self):
         d = base(loyer_marche_m2_mensuel=30)
-        d["ponderation"] = {"comparaison": 3, "capitalisation": 1}
+        d["ponderation"] = {"comparaison": 85, "capitalisation": 15}
         r, _ = lancer(d)
         self.assertNotEqual(r.returncode, 0, "une pondération de l'expert sans justification est refusée")
         d["ponderation"]["justification"] = "Marché locatif profond, ventes rares dans l'immeuble."
         _, r = lancer(d)
-        self.assertEqual(r["ponderation"], {"comparaison": 0.75, "capitalisation": 0.25})
+        self.assertEqual(r["ponderation"], {"comparaison": 0.85, "capitalisation": 0.15})
         self.assertIn("pondération de l'expert", r["ponderation_origine"])
+        d["ponderation"].update(comparaison=3, capitalisation=1)
+        r, _ = lancer(d)
+        self.assertNotEqual(r.returncode, 0, "bien libre : hors de la plage 80/20 à 90/10, refusé")
+        self.assertIn("entre 80% et 90%", r.stderr)
+
+    # ── bien libre : deux méthodes, et l'ordre des loyers ───────────────────
+    def libre(self, r, origine):
+        self.assertEqual(r["profil"], "libre")
+        self.assertEqual(r["ponderation"], {"comparaison": 0.8, "capitalisation": 0.2})
+        self.assertEqual(r["capitalisation"]["origine_loyer"], origine)
+        m = {x["id"]: x for x in r["methodes"]}
+        self.assertAlmostEqual(r["valeur_pleine_propriete"], m["comparaison"]["valeur"] * 0.8 + m["capitalisation"]["valeur"] * 0.2,
+                               delta=1000)
+        paires = dict(r["_rapport"]["sections"]["ponderation"]["blocs"][2]["paires"])
+        self.assertIn("Écart entre les deux méthodes", paires)
+
+    ENC = {"etat": "ok", "valeur": True, "source": "Référentiel des loyers, d'après l'arrêté du 01/07/2025",
+           "url": "https://exemple.org/enc", "millesime": "millésime 2025", "consulte_le": "2026-12-01",
+           "detail": {"plafond": 30.0, "reference": 25.0, "quartier": "Folie-Méricourt", "pieces": 3, "epoque": "Avant 1946",
+                      "meuble": False}}
+    DHUP = {"etat": "ok", "valeur": 27.5, "source": "DHUP — Carte des loyers", "url": "https://exemple.org/dhup",
+            "millesime": "2025", "consulte_le": "2026-12-01", "detail": {"segment": "appartement 3 pièces et plus"}}
+
+    def test_libre_a_loyer_de_l_expert(self):
+        d = base(loyer_marche_m2_mensuel=30)
+        d["donnees_publiques"] = {"encadrement": self.ENC, "loyers_annonce": self.DHUP}
+        _, r = lancer(d)
+        self.libre(r, "expert")
+        self.assertEqual(r["capitalisation"]["loyer_annuel"], round(30 * 62 * 12), "la saisie de l'expert prime")
+
+    def test_libre_b_loyer_de_reference_encadrement(self):
+        d = base()
+        d["donnees_publiques"] = {"encadrement": self.ENC, "loyers_annonce": self.DHUP}
+        _, r = lancer(d)
+        self.libre(r, "encadrement")
+        self.assertEqual(r["capitalisation"]["loyer_annuel"], round(25 * 62 * 12), "loyer de référence, non majoré")
+        self.assertIn("arrêté du 01/07/2025", r["capitalisation"]["base"])
+
+    def test_libre_c_loyer_d_annonce_dhup(self):
+        d = base()
+        d["donnees_publiques"] = {"encadrement": {**self.ENC, "valeur": False, "detail": {}}, "loyers_annonce": self.DHUP}
+        _, r = lancer(d)
+        self.libre(r, "dhup")
+        self.assertEqual(r["capitalisation"]["loyer_annuel"], round(27.5 * 62 * 12))
+        self.assertIn("DHUP 2025", r["capitalisation"]["base"])
+
+    def test_libre_sans_loyer_comparaison_seule(self):
+        d = base()
+        d["donnees_publiques"] = {"loyers_annonce": {"etat": "indisponible", "raison": "commune non couverte", "source": "DHUP",
+                                                     "url": "https://exemple.org", "consulte_le": "2026-12-01"}}
+        _, r = lancer(d)
+        self.assertIsNone(r["capitalisation"])
+        self.assertEqual(r["ponderation"], {"comparaison": 1.0})
+        reserves = r["_rapport"]["sections"]["reserves"]["blocs"][0]["elements"]
+        self.assertTrue(any("Aucun loyer de marché" in x for x in reserves))
+
+    def test_exemple_oberkampf_valeur_figee(self):
+        # Exemple du skill, sur les ventes de test (hors ligne). 482 000 € en comparaison seule avant le passage
+        # du bien libre à deux méthodes ; 502 000 € avec la capitalisation à 20 % sur le loyer de l'expert
+        # (32 €/m²), qui ressort à 581 925 € contre 481 861 € par comparaison.
+        with open(os.path.join(SKILL, "exemples", "dossier-exemple.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        d["bien"].update(lat=LAT, lon=LON, code_commune="75111")
+        d["donnees_publiques"] = {}
+        _, r = lancer(d)
+        m = {x["id"]: x["valeur"] for x in r["methodes"]}
+        self.assertEqual((m["comparaison"], m["capitalisation"]), (481861, 581925))
+        self.assertEqual(r["valeur_retenue"], 502000)
 
     def test_sol_construction_en_controle(self):
         d = base(type="maison", terrain=400, surface=65, pieces=3)

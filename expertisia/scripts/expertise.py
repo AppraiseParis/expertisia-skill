@@ -43,6 +43,31 @@ def _y(nom):
         return yaml.safe_load(f)
 
 
+# ── loyer capitalisé pour un bien libre ──────────────────────────────────
+def loyer_libre(bien, pub, regle):
+    """Loyer de marché (€/m²/mois) capitalisé pour un bien libre, et sa source écrite au rapport.
+    Ordre : saisie de l'expert, loyer de référence de l'encadrement, loyer d'annonce DHUP. Jamais l'IA."""
+    if bien.get("loyer_marche_m2_mensuel"):
+        return float(bien["loyer_marche_m2_mensuel"]), "loyer de marché saisi par l'expert", "expert"
+    enc = pub.get("encadrement") or {}
+    if enc.get("etat") == "ok" and enc.get("valeur"):
+        d = enc.get("detail") or {}
+        majore = (regle or {}).get("encadrement") == "majore"
+        m2 = d.get("plafond") if majore else d.get("reference")
+        if m2:
+            precis = ", ".join(x for x in (d.get("quartier"), f"{d['pieces']} pièce(s)" if d.get("pieces") else None,
+                                            f"époque {d['epoque']}" if d.get("epoque") else None,
+                                            "meublé" if d.get("meuble") else "non meublé") if x)
+            lib = "loyer de référence majoré" if majore else "loyer de référence"
+            return float(m2), f"{lib} de l'encadrement, {enc.get('millesime')} ({precis}) ; source : {enc.get('source')}", "encadrement"
+    la = pub.get("loyers_annonce") or {}
+    if la.get("etat") == "ok" and la.get("valeur"):
+        d = la.get("detail") or {}
+        return (float(la["valeur"]), f"loyer d'annonce moyen DHUP {la.get('millesime')} ({d.get('segment') or 'segment du bien'}, "
+                f"charges comprises) ; source : {la.get('source')}", "dhup")
+    return None, None, None
+
+
 # ── décotes de l'expert ─────────────────────────────────────────────────────
 def decotes(saisies, cfg):
     """Applique les curseurs saisis : bornes, justification obligatoire, non-cumul, plafonds de famille."""
@@ -164,7 +189,7 @@ def main(argv=None):
         err = B.verifier(b)
         if err:
             sys.exit("Barème personnel invalide :\n- " + "\n- ".join(err))
-    cfg_dec, demb, normes = _y("decotes.yaml"), _y("demembrement.yaml"), _y("normes.yaml")["normes"]
+    cfg_dec, pond, demb, normes = _y("decotes.yaml"), _y("ponderation.yaml"), _y("demembrement.yaml"), _y("normes.yaml")["normes"]
     mission, bien = dos.get("mission", {}), dos["bien"]
     try:
         TB.normaliser(bien, TYPES)
@@ -218,7 +243,6 @@ def main(argv=None):
     v_comp = corps * k_dec + forf - res["travaux"]
 
     # ── Méthodes ────────────────────────────────────────────────────────────
-    pond = cfg_dec["ponderation"]
     loue = bien.get("occupation") == "loue"
     maison = bien.get("type") == "maison"
     zone = res["zone"]
@@ -234,13 +258,19 @@ def main(argv=None):
     taux = bien.get("taux_capitalisation") or taux
     loyer_marche = (bien.get("loyer_marche_m2_mensuel") or 0) * bien["surface"] * 12
     loyer = bien.get("loyer_annuel_hc") if loue else None
-    revenu = loyer or loyer_marche
+    if loue:
+        revenu, base_loyer, origine_loyer = loyer or loyer_marche, ("loyer en place" if loyer else "loyer de marché saisi par l'expert"), None
+    else:
+        m2_libre, base_loyer, origine_loyer = loyer_libre(bien, pub, pond.get("loyer_libre"))
+        revenu = m2_libre * bien["surface"] * 12 if m2_libre else None
+        if m2_libre:
+            base_loyer = f"{nombre(m2_libre, 2)} €/m²/mois × {nombre(bien['surface'], 2)} m² × 12 ; {base_loyer}"
     v_libre = v_comp
     cap = None
     if revenu:
         net = revenu * (1 - pond["charges_non_recuperables"])
         cap = {"loyer_annuel": round(revenu), "revenu_net": round(net), "taux": round(taux, 4),
-               "valeur": round(net / taux), "base": "loyer en place" if loyer else "loyer de marché fourni par l'expert"}
+               "valeur": round(net / taux), "base": base_loyer, "origine_loyer": origine_loyer}
     profil = "libre"
     if loue:
         v_comp *= 1 - P["occupation_decote"]["valeur"]
@@ -297,10 +327,18 @@ def main(argv=None):
         if not str(saisie.get("justification") or "").strip():
             sys.exit("Pondération de l'expert refusée : une justification est requise (\"ponderation\": {…, \"justification\": \"…\"}).")
         brut = {m["id"]: float(saisie.get(m["id"]) or 0) for m in methodes}
+        pl = pond.get("plage_libre") or {}
+        if profil == "libre" and cap and pl and (brut.get("comparaison", 0) + brut.get("capitalisation", 0)) > 0:
+            part = brut.get("comparaison", 0) / (brut.get("comparaison", 0) + brut.get("capitalisation", 0))
+            if not pl["comparaison_min"] - 1e-9 <= part <= pl["comparaison_max"] + 1e-9:
+                sys.exit(f"Pondération de l'expert refusée : pour un bien libre, la comparaison doit peser entre "
+                         f"{pl['comparaison_min']:.0%} et {pl['comparaison_max']:.0%} face à la capitalisation "
+                         f"(demandé : {part:.0%}). Voir bareme/ponderation.yaml.")
         origine = "pondération de l'expert — " + saisie["justification"].strip()
     else:
         brut = {m["id"]: defaut[m["id"]] for m in methodes}
-        origine = {"libre": "profil « bien libre » : comparaison seule, la capitalisation d'un loyer théorique ne donnerait qu'une valeur occupée",
+        origine = {"libre": ("profil « bien libre » : la comparaison reste principale, la capitalisation d'un loyer de marché la recoupe"
+                            if cap else "profil « bien libre », sans loyer de marché disponible : comparaison seule"),
                    "loue_marche": "profil « loué au prix du marché »",
                    "loue_sous_marche": f"profil « loué sous le marché » (loyer < {pond['seuil_sous_marche']:.0%} du loyer de marché)",
                    "loue_tres_sous_marche": f"profil « loué très sous le marché » (loyer < {pond['seuil_tres_sous_marche']:.0%} du loyer de marché)"}[profil]
@@ -391,6 +429,10 @@ def main(argv=None):
                         "(Cass. com. 29/11/1994 n° 92-21898 ; 18/12/2007 n° 06-18879).")
     if atyp:
         reserves.append(f"Bien atypique, sans comparable strict : la fourchette est élargie à ± {ecart:.0%}.")
+    if profil == "libre" and not cap:
+        reserves.append("Aucun loyer de marché n'a pu être retenu (ni saisi par l'expert, ni loyer de référence de l'encadrement, "
+                        "ni loyer d'annonce publié pour la commune) : la capitalisation n'a pas été calculée et la valeur repose "
+                        "sur la seule comparaison.")
     if divergence and divergence > pond["divergence"]:
         reserves.append(f"La comparaison et la capitalisation divergent de {divergence:.0%} : la valeur s'appuie en priorité sur la méthode la mieux étayée.")
     nv = [k for k, s in srcs.items() if not s.get("verifiee")]
@@ -508,6 +550,8 @@ def main(argv=None):
                 loc.append([lib, str(bien[k])])
     if bien.get("loyer_marche_m2_mensuel"):
         loc.append(["Loyer de marché (selon l'expert)", f"{nombre(bien['loyer_marche_m2_mensuel'], 2)} €/m²/mois, soit {euros(round(loyer_marche))}/an"])
+    elif cap and not loue:
+        loc.append(["Loyer de marché retenu pour la capitalisation", cap["base"]])
     for k, lib in (("charges_copro", "Charges de copropriété (an)"), ("taxe_fonciere", "Taxe foncière (an)")):
         if bien.get(k):
             loc.append([lib, euros(bien[k])])
@@ -560,6 +604,10 @@ def main(argv=None):
     pond_blocs = [{"type": "texte", "texte": f"Moyenne pondérée des méthodes applicables — {origine}."},
                   {"type": "tableau", "colonnes": ["Méthode", "Valeur", "Poids", "Contribution", "Rôle"], "lignes": lignes_pond,
                    "largeurs": [0.24, 0.15, 0.09, 0.15, 0.37]}]
+    if cap:
+        pond_blocs.append({"type": "cles", "paires": [
+            ["Valeur par comparaison", euros(round(v_comp))], ["Valeur par capitalisation", euros(cap["valeur"])],
+            ["Écart entre les deux méthodes", pct((cap["valeur"] - v_comp) / v_comp, 1) + " (capitalisation rapportée à la comparaison)"]]})
     if divergence and divergence > pond["divergence"]:
         pond_blocs.append({"type": "texte", "texte": f"⚠ Écart entre méthodes de {divergence:.0%} (seuil {pond['divergence']:.0%}) : "
                                                      "à commenter par l'expert."})

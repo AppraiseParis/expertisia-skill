@@ -1,0 +1,29 @@
+# Poids des méthodes d'évaluation, par profil d'occupation.
+# La Charte de l'expertise (6ᵉ éd.) ne fixe ni poids ni nombre de méthodes : la comparaison est la
+# référence (III-2.1) et le recoupement par une seconde méthode est recommandé (III-2.1.5).
+# Ce fichier se modifie à la main ; l'expert peut aussi imposer ses poids dans le dossier
+# ("ponderation", justification obligatoire).
+
+# Bien libre : la comparaison reste la méthode principale ; la capitalisation d'un loyer de marché
+# la recoupe par le revenu que le bien peut produire. L'expert peut choisir d'autres poids dans la
+# plage admise, de 80/20 à 90/10, en le justifiant.
+libre:                 {comparaison: 0.80, capitalisation: 0.20}
+plage_libre:           {comparaison_min: 0.80, comparaison_max: 0.90}
+
+# Bien loué : le revenu pèse davantage quand le loyer en place est sous le marché.
+loue_marche:           {comparaison: 0.60, capitalisation: 0.40}
+loue_sous_marche:      {comparaison: 0.50, capitalisation: 0.50}   # loyer < 90 % du marché
+loue_tres_sous_marche: {comparaison: 0.40, capitalisation: 0.60}   # loyer < 75 % du marché
+seuil_sous_marche: 0.90
+seuil_tres_sous_marche: 0.75
+
+# Loyer capitalisé pour un bien libre, dans cet ordre : 1. le loyer de marché saisi par l'expert ;
+# 2. en zone d'encadrement, le loyer de référence de l'arrêté pour le secteur, les pièces, l'époque
+# et le meublé du bien ; 3. le loyer d'annonce moyen de la carte des loyers (DHUP) pour le segment
+# du bien. L'IA ne propose jamais de loyer. Sans aucun des trois : comparaison seule, avec réserve.
+loyer_libre:
+  encadrement: reference   # « reference » (loyer de référence) ou « majore » (loyer de référence majoré)
+
+divergence: 0.20                 # écart entre méthodes au-delà duquel le rapport demande un commentaire
+charges_non_recuperables: 0.15   # part du loyer qui reste à la charge du bailleur
+source: "Calibrage Expertisia ; Charte de l'expertise (6ᵉ éd.) III-2.1 et III-2.1.5"

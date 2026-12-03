@@ -46,12 +46,15 @@ Puis proposez les curseurs de `bareme/decotes.yaml` (bruit, luminosité, plan, s
 copropriété, risques…) : l'expert répond par une valeur et une phrase de justification, ou passe.
 
 Si le bien est loué : loyer annuel hors charges, et loyer de marché au m² **selon l'expert**
-(sans lui, la capitalisation n'est pas calculée). Si les droits sont démembrés : nature et âge
+(sans lui, la capitalisation n'est pas calculée). Si le bien est libre, demandez à l'expert
+un loyer de marché au m² ; s'il n'en donne pas, le script prend le loyer de référence de
+l'encadrement, puis le loyer d'annonce de la DHUP. Ne proposez jamais de loyer vous-même. Si les droits sont démembrés : nature et âge
 de l'usufruitier ou durée de l'usufruit temporaire.
 
 Pour une maison, proposez la méthode sol + construction en contrôle : prix du terrain au m²,
 coût de construction au m² et vétusté, **donnés par l'expert** (`"sol_construction"` dans `bien`).
-Les poids des méthodes suivent l'occupation ; l'expert peut les changer
+Les poids des méthodes suivent l'occupation (`bareme/ponderation.yaml` : 80/20 pour un bien libre,
+plage admise jusqu'à 90/10) ; l'expert peut les changer
 (`"ponderation": {"comparaison": …, "capitalisation": …, "cout": …, "justification": "…"}`),
 justification obligatoire. Demandez enfin, s'il le souhaite, ses atouts et faiblesses du bien
 (`"appreciation"`) et ses remarques sur les transports et commerces (`"environnement"`).
