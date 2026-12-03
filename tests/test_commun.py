@@ -10,6 +10,7 @@ sys.path.insert(0, os.environ.get("IMMO_SCRIPTS", os.path.join(ICI, "..")))
 
 from fixtures import LAT, LON, fabriquer  # noqa: E402
 from immo_commun import bareme as B  # noqa: E402
+from immo_commun import donnees as DP  # noqa: E402
 from immo_commun import dvf as D  # noqa: E402
 from immo_commun import rapport as R  # noqa: E402
 from immo_commun import selection as S  # noqa: E402
@@ -359,6 +360,144 @@ class TestEtudeMarche(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             M.main(["--skill", "avm", "--commune", "Lyon 3e", "--sortie", os.path.join(tempfile.mkdtemp(), "m.json")])
         self.assertIn("Aucune clé", out.getvalue())
+
+
+class Reseau:
+    """Remplace DP._get : la réponse dépend d'un motif de l'URL. Aucun appel réseau réel."""
+
+    def __init__(self, routes):
+        self.routes, self.appels = routes, []
+
+    def __call__(self, url, texte=False, timeout=30):
+        self.appels.append(url)
+        for motif, rep in self.routes:
+            if motif in url:
+                if isinstance(rep, Exception):
+                    raise rep
+                return rep(url) if callable(rep) else rep
+        return {"data": []} if not texte else ""
+
+
+class TestDonneesPubliques(unittest.TestCase):
+    def setUp(self):
+        self._get = DP._get
+
+    def tearDown(self):
+        DP._get = self._get
+
+    def brancher(self, routes):
+        DP._get = Reseau(routes)
+        return DP._get
+
+    def test_taxe_fonciere_arrondissement_puis_commune(self):
+        r = self.brancher([("75056", {"data": [{"Taux_Global_TFB": "20,5", "EXERCICE": 2024, "LIBCOM": "PARIS"},
+                                               {"Taux_Global_TFB": "21,21", "EXERCICE": 2025, "LIBCOM": "PARIS"}]})])
+        t = DP.taxe_fonciere("75111")
+        self.assertEqual((t["etat"], t["valeur"], t["millesime"]), ("ok", 21.21, "exercice 2025"))
+        self.assertEqual(len(r.appels), 2)  # 75111 d'abord, puis 75056
+        for k in ("source", "url", "millesime", "consulte_le"):
+            self.assertTrue(t[k])
+
+    def test_estimation_taxe_fonciere(self):
+        self.assertEqual(DP.estimer_taxe_fonciere(20.0, 50, "appartement", {"appartement": 150, "maison": 130}), 750)
+        self.assertEqual(DP.estimer_taxe_fonciere(20.0, 100, "maison", {"appartement": 150, "maison": 130, "abattement": 0.5}), 1300)
+
+    def test_zone_tendue(self):
+        self.brancher([("CODGEO25", {"data": [{"Zonage TLV post décret 22/12/2025": "1. Zone tendue", "LIBGEO": "Lyon"}]})])
+        z = DP.zonage_tlv("69381")
+        self.assertTrue(z["valeur"])
+        self.assertEqual(z["detail"]["zonage"], "Zone tendue")
+        self.brancher([("CODGEO25", {"data": [{"Zonage TLV post décret 22/12/2025": "3. Non tendue"}]})])
+        self.assertFalse(DP.zonage_tlv("23096")["valeur"])
+        self.brancher([])
+        self.assertFalse(DP.zonage_tlv("23096")["valeur"])  # commune absente du fichier : hors zonage
+
+    def test_loyer_annonce_segment_puis_repli(self):
+        ligne = {"loypredm2": "12.345", "lwr.IPm2": "10.1", "upr.IPm2": "15.2", "nbobs_com": 140, "LIBGEO": "X"}
+        self.brancher([(DP.RES["loyers_app"][0], {"data": [ligne]})])  # le segment 3 pièces et plus est vide
+        l = DP.loyers_annonce("33063", "appartement", 3)
+        self.assertEqual((l["valeur"], l["detail"]["segment"]), (12.35, "appartement, tous types"))
+        self.assertIn("pas un loyer proposé", DP.texte("loyers_annonce", l))
+
+    def test_dpe_casse_et_surface(self):
+        res = [{"etiquette_dpe": "E", "date_etablissement_dpe": "2023-05-02", "surface_habitable_logement": 30, "numero_dpe": "A"},
+               {"etiquette_dpe": "D", "date_etablissement_dpe": "2022-01-10", "surface_habitable_logement": 61, "numero_dpe": "B"}]
+        r = self.brancher([("Rue+de+la+Roquette", {"total": 2, "results": res})])
+        d = DP.dpe("12 rue de la roquette", "75111", 60)
+        self.assertEqual((d["valeur"], d["detail"]["numero"], d["detail"]["choix"]), ("D", "B", "surface la plus proche (± 15 %)"))
+        self.assertEqual(len(r.appels), 1)
+        d = DP.dpe("12 rue de la roquette", "75111", 45)  # aucune surface à ± 15 % : le plus récent, signalé ambigu
+        self.assertEqual((d["valeur"], d["detail"]["ambigu"]), ("E", True))
+
+    def test_dpe_repli_sans_casse(self):
+        res = [{"etiquette_dpe": "C", "adresse_ban": "3 Rue d'Alésia 75014 Paris", "date_etablissement_dpe": "2024-02-01"},
+               {"etiquette_dpe": "G", "adresse_ban": "3 Avenue du Maine 75014 Paris", "date_etablissement_dpe": "2025-02-01"}]
+        self.brancher([("nom_rue_ban", {"total": 0, "results": []}), ("size=1000", {"total": 2, "results": res})])
+        d = DP.dpe("3 RUE D'ALESIA", "75114")
+        self.assertEqual((d["valeur"], d["detail"]["dpe_a_l_adresse"]), ("C", 1))
+        self.assertEqual(DP.dpe("rue sans numéro", "75114")["etat"], "indisponible")
+
+    def test_argiles(self):
+        self.brancher([("brgm", "GetFeatureInfo results:\nLayer 'ALEARG_REALISE'\n  niveau = '2'\n")])
+        a = DP.argiles(45.0, 1.0)
+        self.assertEqual((a["valeur"], a["detail"]["etude_geotechnique"]), ("moyen", True))
+        self.brancher([("brgm", "GetFeatureInfo results:\n\nSearch returned no results.")])
+        self.assertEqual(DP.argiles(48.86, 2.36)["valeur"], "hors zone exposée")
+        self.brancher([("brgm", "<html>502 Bad Gateway</html>")])  # une page d'erreur n'est pas « hors zone »
+        self.assertEqual(DP.argiles(48.86, 2.36)["etat"], "indisponible")
+
+    def test_bruit(self):
+        couches = DP._couches_bruit()
+        self.assertIn("75", couches)
+        c = couches["75"][0]
+        self.brancher([(c["couche"], f"<wfs:FeatureCollection><ms:{c['champ']}>70</ms:{c['champ']}></wfs:FeatureCollection>"),
+                       ("TYPENAME", "<wfs:FeatureCollection></wfs:FeatureCollection>")])
+        b = DP.bruit(48.86, 2.37, "75")
+        self.assertEqual(b["detail"]["max_db"], 70)
+        self.assertEqual(DP.bruit(48.0, 2.0, "2A")["etat"] if "2A" not in couches else "indisponible", "indisponible")
+        self.brancher([("TYPENAME", OSError("hors ligne"))])
+        self.assertEqual(DP.bruit(48.86, 2.37, "75")["etat"], "indisponible")
+
+    def test_antennes(self):
+        recs = [{"fields": {"sup_id": 1, "coordonnees": "48.8649, 2.3686", "statut": "Techniquement opérationnel", "date_maj": "2026-11-02"}},
+                {"fields": {"sup_id": 1, "coordonnees": "48.8649, 2.3686", "statut": "Projet approuvé"}},
+                {"fields": {"sup_id": 2, "coordonnees": "48.8700, 2.3685", "statut": "Projet approuvé"}}]
+        r = self.brancher([("anfr", {"records": recs})])
+        a = DP.antennes(48.8648, 2.3685)
+        self.assertEqual((a["valeur"], a["detail"]["projets"]), (1, 1))
+        self.assertLess(a["detail"]["plus_proche_m"], 20)
+        self.assertIn("48.864800,2.368500,500", r.appels[0])  # virgules laissées littérales
+
+    def test_vacance_population_irl(self):
+        self.brancher([("CODGEO_26", {"data": [{"pp_vacant_24": 50, "pp_vacant_plus_2ans_24": 20, "ff_pp_total_24": 1000,
+                                                 "pp_vacant_25": 60, "pp_vacant_plus_2ans_25": 25, "pp_total_25": 1000}]}),
+                       ("CODGEO_27", ValueError("colonne inconnue")),
+                       ("melodi", {"observations": [
+                           {"dimensions": {"TIME_PERIOD": "2012"}, "measures": {"OBS_VALUE_NIVEAU": {"value": 1000}}},
+                           {"dimensions": {"TIME_PERIOD": "2017"}, "measures": {"OBS_VALUE_NIVEAU": {"value": 1100}}},
+                           {"dimensions": {"TIME_PERIOD": "2022"}, "measures": {"OBS_VALUE_NIVEAU": {"value": 1210}}}]}),
+                       ("bdm", '<Obs TIME_PERIOD="2025-Q3" OBS_VALUE="145.77"/><Obs TIME_PERIOD="2026-Q3" OBS_VALUE="148.06"/>')])
+        v = DP.vacance("12345")
+        self.assertEqual((v["valeur"], v["millesime"], v["detail"]["taux_plus_2ans"]), (6.0, "2025", 2.5))
+        p = DP.population("12345")
+        self.assertEqual((p["valeur"], p["detail"]["evolution_5_ans_pct"], p["detail"]["evolution_10_ans_pct"]), (1210, 10.0, 21.0))
+        i = DP.irl()
+        self.assertEqual((i["valeur"], i["millesime"], i["detail"]["glissement_annuel_pct"]), (148.06, "2026 T3", 1.57))
+
+    def test_echec_jamais_silencieux(self):
+        self.brancher([("", OSError("réseau coupé"))])
+        d = DP.collecter({"code_commune": "75111", "lat": 48.86, "lon": 2.37, "adresse": "10 rue Oberkampf"}, "expertisia")
+        self.assertEqual(set(d), set(DP.PROFILS["expertisia"]))
+        for k, r in d.items():
+            if k == "zonage_tlv":
+                continue
+            self.assertEqual(r["etat"], "indisponible", k)
+            self.assertIn("indisponible (", DP.texte(k, r))
+        rub = DP.rubrique(d)
+        self.assertIn("indisponible", rub["blocs"][0]["note"])
+        self.assertEqual(len(rub["blocs"][0]["lignes"]), len(d))
+        sans_point = DP.collecter({"code_commune": "75111"}, "avm")
+        self.assertEqual(sans_point["argiles"]["etat"], "indisponible")
 
 
 class TestRapport(unittest.TestCase):

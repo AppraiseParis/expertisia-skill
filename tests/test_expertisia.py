@@ -45,6 +45,19 @@ NOTE = {"texte": "Les prix ont reculé de 2 % sur un an [1].",
         "sources": [{"titre": "Note de conjoncture", "url": "https://exemple.org/a", "date": "2026-10"}]}
 
 
+PUB = {
+    "zonage_tlv": {"etat": "ok", "valeur": True, "detail": {"zonage": "Zone tendue"}, "source": "Zonage TLV",
+                   "url": "https://exemple.org/tlv", "millesime": "zonage en vigueur", "consulte_le": "2026-12-01"},
+    "dpe": {"etat": "ok", "valeur": "C", "detail": {"numero": "2675E0000000X", "date": "2025-03-01", "ambigu": False,
+                                                    "ges": "A", "surface": 62, "dpe_a_l_adresse": 1, "choix": "numéro"},
+            "source": "ADEME", "url": "https://exemple.org/dpe", "millesime": "DPE du 01/03/2025", "consulte_le": "2026-12-01"},
+    "taxe_fonciere": {"etat": "ok", "valeur": 20.0, "detail": {"commune": "TEST"}, "source": "DGFiP",
+                      "url": "https://exemple.org/tf", "millesime": "exercice 2025", "consulte_le": "2026-12-01"},
+    "argiles": {"etat": "indisponible", "raison": "service injoignable", "source": "BRGM", "url": "https://exemple.org/a",
+                "consulte_le": "2026-12-01"},
+}
+
+
 class TestExpertise(unittest.TestCase):
     def test_selection_des_comparables(self):
         _, r = lancer(base())
@@ -120,6 +133,25 @@ class TestExpertise(unittest.TestCase):
         m = {x["id"]: x for x in r["methodes"]}
         attendu = m["comparaison"]["valeur"] * 0.6 + m["capitalisation"]["valeur"] * 0.4
         self.assertAlmostEqual(r["valeur_pleine_propriete"], attendu, delta=1000)
+
+    def test_donnees_publiques(self):
+        d = base(dpe=None, occupation="loue", loyer_annuel_hc=22000, loyer_marche_m2_mensuel=30)
+        d["donnees_publiques"] = PUB
+        _, r = lancer(d)
+        desig = dict(r["_rapport"]["sections"]["designation"]["blocs"][0]["paires"])
+        self.assertIn("C (prérempli depuis la base des DPE de l'ADEME", desig["DPE"])
+        lignes = r["_rapport"]["sections"]["donnees_publiques"]["blocs"][0]["lignes"]
+        self.assertIn("indisponible (service injoignable)", [l[1] for l in lignes if "argiles" in l[0]][0])
+        self.assertEqual(r["zone_capitalisation"], "tendu")
+        # la tension saisie par l'expert prime sur le zonage
+        d["bien"]["tension"] = "moyen"
+        _, r2 = lancer(d)
+        self.assertEqual(r2["zone_capitalisation"], "moyen")
+        # une pièce fournie prime sur le DPE publié
+        d2 = base(dpe="E")
+        d2["donnees_publiques"] = PUB
+        _, r3 = lancer(d2)
+        self.assertEqual(dict(r3["_rapport"]["sections"]["designation"]["blocs"][0]["paires"])["DPE"], "E")
 
     def test_ponderation_expert_justifiee(self):
         d = base(loyer_marche_m2_mensuel=30)

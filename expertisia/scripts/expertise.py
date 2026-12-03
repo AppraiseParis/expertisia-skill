@@ -30,6 +30,7 @@ from immo_commun import bareme as B  # noqa: E402
 from immo_commun import comparaison as C  # noqa: E402
 from immo_commun import dvf as D  # noqa: E402
 from immo_commun import marche as M  # noqa: E402
+from immo_commun import donnees as DP  # noqa: E402
 from immo_commun import selection as S  # noqa: E402
 from immo_commun.rapport import euros, nombre, pct  # noqa: E402
 
@@ -174,6 +175,18 @@ def main(argv=None):
         if not g:
             sys.exit("Adresse introuvable : précisez-la ou donnez lat/lon/code_commune.")
         bien.update(lat=g["lat"], lon=g["lon"], code_commune=g["code_commune"], adresse_normalisee=g["label"])
+    # Données publiques (taxe foncière, zone tendue, DPE, risques, bruit…) : chacune avec sa source.
+    pub = dos.get("donnees_publiques")
+    if pub is None and not a.hors_ligne:
+        pub = DP.collecter(bien, "expertisia")
+        with open(os.path.join(a.sortie, "donnees_publiques.json"), "w", encoding="utf-8") as f:
+            json.dump(pub, f, ensure_ascii=False, indent=1)
+    pub = pub or {}
+    d_pub = pub.get("dpe") or {}
+    if not bien.get("dpe") and d_pub.get("etat") == "ok" and not d_pub["detail"].get("ambigu"):
+        # préremplissage : le DPE publié à l'adresse sert, avec sa source ; une pièce fournie l'emporte toujours
+        bien["dpe"] = d_pub["valeur"]
+        bien["dpe_source"] = f"base des DPE de l'ADEME, n° {d_pub['detail'].get('numero')} du {d_pub['detail'].get('date')}"
     # Choix des comparables : filtres + score de similarité (barème `selection`), puis le choix de
     # l'expert (dossier `comparables_choix`). Une exclusion sans motif est refusée.
     choix = dos.get("comparables_choix") or {}
@@ -201,6 +214,12 @@ def main(argv=None):
     loue = bien.get("occupation") == "loue"
     maison = bien.get("type") == "maison"
     zone = res["zone"]
+    # Zone tendue au sens du zonage TLV : elle qualifie la tension pour le taux de capitalisation,
+    # sauf si l'expert a saisi `tension`.
+    zone_src = res.get("zone_source")
+    tlv = pub.get("zonage_tlv") or {}
+    if not bien.get("tension") and tlv.get("etat") == "ok" and tlv["valeur"] and zone != "tendu":
+        zone, zone_src = "tendu", f"commune en zone tendue ({tlv['source']})"
     taux = P["taux_capitalisation"]["valeur"][zone]
     dpe = (bien.get("dpe") or "").upper()
     taux += 0.008 if dpe in ("F", "G") else (-0.003 if dpe in ("A", "B") else 0)
@@ -340,6 +359,7 @@ def main(argv=None):
                 "ponderation": poids, "ponderation_origine": origine, "profil": profil,
                 "divergence": divergence, "coef_decotes": k_dec, "decotes": l_dec, "ratio_droit": r_droit,
                 "fiabilite": score, "fiabilite_detail": score_det, "extraits": extraits, "environnement": env,
+                "donnees_publiques": pub, "zone_capitalisation": zone, "zone_capitalisation_source": zone_src,
                 "cartes": cartes, **{k: res[k] for k in res if k not in ("comparables",)}}
     with open(os.path.join(a.sortie, "resultat.json"), "w", encoding="utf-8") as f:
         json.dump(resultat, f, ensure_ascii=False, indent=1)
@@ -381,9 +401,11 @@ def main(argv=None):
             desig.insert(2, [lib, str(bien[k])])
     if not maison and bien.get("etage") is not None:
         desig.append(["Étage", f"{bien['etage']} / {bien.get('etages_total') or '?'} — {'avec' if bien.get('ascenseur') else 'sans'} ascenseur"])
+    if bien.get("dpe_source"):
+        desig.append(["DPE", f"{bien['dpe']} (prérempli depuis la {bien['dpe_source']})"])
     for k, lib in (("etat", "État"), ("dpe", "DPE"), ("terrain", "Terrain (m²)"), ("annee_construction", "Année de construction"),
                    ("vue", "Vue"), ("vis_a_vis", "Vis-à-vis"), ("cote", "Exposition sur rue ou cour")):
-        if bien.get(k):
+        if bien.get(k) and not (k == "dpe" and bien.get("dpe_source")):
             desig.append([lib, str(bien[k])])
     if res["annexes"]:
         desig.append(["Annexes", ", ".join(f"{x['libelle']} {nombre(x['surface'], 1)} m²" for x in res["annexes"])])
@@ -500,7 +522,8 @@ def main(argv=None):
                                                   "capitalisation de marché."},
                        {"type": "cles", "paires": [["Loyer annuel", f"{euros(cap['loyer_annuel'])} ({cap['base']})"],
                                                    ["Revenu net (charges non récupérables déduites)", euros(cap["revenu_net"])],
-                                                   ["Taux de capitalisation", pct(cap["taux"], 2, False) + f" (zone {zone}" + (", DPE " + dpe if dpe in "ABFG" and dpe else "") + ")"],
+                                                   ["Taux de capitalisation", pct(cap["taux"], 2, False) + f" (zone {zone}" + (", DPE " + dpe if dpe in "ABFG" and dpe else "") + ")"
+                                                    + (f" — {zone_src}" if zone_src and "TLV" in str(zone_src) else "")],
                                                    ["<b>Valeur par capitalisation</b>", f"<b>{euros(cap['valeur'])}</b>"]]}]
     if cout:
         blocs_meth += [{"type": "texte", "texte": "<b>Sol + construction.</b> Valeur = terrain + coût de reconstruction "
@@ -633,6 +656,8 @@ def main(argv=None):
         sys.exit(f"Étude de marché refusée : {e}")
     if note:
         secs["analyse_marche"] = M.rubrique(note, "expertisia")
+    if pub:
+        secs["donnees_publiques"] = DP.rubrique(pub)
     rapport = {"titre": dos.get("titre") or "Rapport d'expertise en valeur vénale",
                "sous_titre": adresse,
                "reference": mission.get("reference"), "date": dt.date.today().strftime("%d/%m/%Y"),

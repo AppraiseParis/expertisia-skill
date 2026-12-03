@@ -79,6 +79,14 @@ zone du PLU (Géoportail de l'urbanisme) et les risques à l'adresse (Géorisque
 publics sont en accès libre, sans inscription ni clé. Sans réseau, ajoutez `--hors-ligne` : le
 rapport sort sans ces rubriques.
 
+Il interroge enfin les données publiques autour du bien : taux de taxe foncière, zone tendue,
+loyer d'annonce de la commune, DPE publié à l'adresse, argiles, bruit, antennes, ventes et prix de
+la commune, vacance, population, IRL. Chacune arrive avec sa source et son millésime dans la
+rubrique « Données publiques » ; un service muet y est écrit « indisponible ». Deux d'entre elles
+servent : la zone tendue fixe la tension pour le taux de capitalisation (sauf `tension` saisie), et
+le DPE publié est prérempli quand le dossier n'en donne pas (dites-le à l'expert : une pièce
+l'emporte). Le loyer d'annonce reste une référence : ne le proposez jamais comme loyer de marché.
+
 Le script s'arrête si une décote sort de sa plage ou manque de justification, ou si un
 coefficient du barème est forcé hors plage sans justification : relayez le message tel quel.
 
