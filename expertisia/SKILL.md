@@ -107,6 +107,12 @@ appel à DVF, et la vente suivante prend la place de celle qui sort.
 
 ### 5. Étude de marché
 Si vous avez une recherche web, rédigez une note sur la commune ou le quartier du bien (tendance des prix, délais de vente, tension locative, projets urbains).
+Commencez par `marche/sources.yaml` : il liste les sources à lire d'abord, par thème, portée,
+skill, type de bien et priorité, avec une consigne pour chacune. Gardez celles qui couvrent le
+département du bien et son type, lisez-les de la priorité 1 à 3, puis complétez par une recherche
+libre si besoin, en le disant dans la note. Si l'utilisateur vous demande d'ajouter, de retirer ou
+de reclasser une source, modifiez `sources.yaml` (ou `mes-sources.yaml`, fusionné par-dessus) puis
+lancez `python -m immo_commun.marche verifier` depuis `scripts/`.
 Chaque chiffre porte un renvoi `[n]` à une source nommée et datée, avec son URL. Pas de chiffre
 sans source, aucune estimation de la valeur ou du loyer du bien. Écrivez le résultat dans
 `marche.json`, à côté du dossier : `{"texte": "… [1] …", "sources": [{"titre": "…", "url": "https://…", "date": "AAAA-MM"}]}`,

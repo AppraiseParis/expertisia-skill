@@ -1,0 +1,215 @@
+# Sources prioritaires de l'étude de marché.
+#
+# L'assistant lit ce fichier AVANT toute recherche libre, filtré sur l'emplacement du bien, le skill
+# et le type de bien, et commence par la priorité 1. Ce qu'il trouve ailleurs, il le signale dans
+# la note. Demandez-lui d'ajouter, de retirer ou de reclasser une source : il modifie ce fichier.
+# Vous pouvez aussi l'éditer à la main, ou poser vos propres sources dans `mes-sources.yaml`, à côté :
+# une source de même nom y remplace celle-ci, `retirer: true` l'écarte.
+#
+# Champs : nom, url, themes, portee (national, ou departements: [...], ou communes: [codes INSEE]),
+# skills, types (ou [tous]), priorite (1 = d'abord), fraicheur_mois (au-delà, ne pas citer comme
+# donnée récente), consigne. Vérification : python -m immo_commun.marche verifier
+#
+# Chaque URL a été contrôlée à la création du fichier (03/12/2026). Une source morte en sort.
+# On cite ces sources, on ne recopie pas leur contenu.
+
+sources:
+  - nom: Notaires de France, tendances du marché immobilier
+    url: https://www.notaires.fr/fr/tendances-du-marche-immobilier-en-france
+    themes: [prix, delais_negociation]
+    portee: national
+    skills: [expertisia, avm, renta]
+    types: [appartement, maison]
+    priorite: 1
+    fraicheur_mois: 6
+    consigne: Lire la dernière note de conjoncture immobilière ; relever l'évolution des prix sur un an et les volumes.
+
+  - nom: INSEE, indices Notaires-INSEE des prix des logements anciens
+    url: https://www.insee.fr/fr/metadonnees/source/indicateur/p1661/description
+    themes: [prix]
+    portee: national
+    skills: [expertisia, avm, renta]
+    types: [appartement, maison]
+    priorite: 1
+    fraicheur_mois: 6
+    consigne: Prendre le dernier Informations rapides trimestriel ; citer l'indice de la région ou de l'Île-de-France quand il existe.
+
+  - nom: Base immobilière des notaires (prix au m² par commune)
+    url: https://www.immobilier.notaires.fr/
+    themes: [prix]
+    portee: national
+    skills: [expertisia, avm, renta]
+    types: [appartement, maison]
+    priorite: 2
+    fraicheur_mois: 12
+    consigne: Relever le prix médian au m² de la commune ou du quartier et la période qu'il couvre.
+
+  - nom: Notaires du Grand Paris, chiffres de l'immobilier
+    url: https://www.paris.notaires.fr/
+    themes: [prix, delais_negociation]
+    portee: {departements: ["75", "77", "78", "91", "92", "93", "94", "95"]}
+    skills: [expertisia, avm, renta]
+    types: [appartement, maison]
+    priorite: 1
+    fraicheur_mois: 6
+    consigne: Lire le dernier communiqué trimestriel ; relever le prix au m² et son évolution sur un an pour l'arrondissement ou la commune.
+
+  - nom: Chambre des notaires des Bouches-du-Rhône, conférence de presse immobilier
+    url: https://chambre-bouches-du-rhone.notaires.fr/
+    themes: [prix, delais_negociation]
+    portee: {departements: ["13"]}
+    skills: [expertisia, avm, renta]
+    types: [appartement, maison]
+    priorite: 1
+    fraicheur_mois: 12
+    consigne: Lire le dernier dossier de presse annuel sur le marché provençal.
+
+  - nom: Banque de France, crédits aux particuliers (Stat Info mensuel)
+    url: https://webstat.banque-france.fr/fr/
+    themes: [taux_credit]
+    portee: national
+    skills: [expertisia, avm, renta]
+    types: [tous]
+    priorite: 1
+    fraicheur_mois: 3
+    consigne: Relever le taux moyen des crédits nouveaux à l'habitat hors renégociations du dernier mois publié.
+
+  - nom: Observatoire Crédit Logement/CSA
+    url: https://www.lobservatoirecreditlogement.fr/
+    themes: [taux_credit]
+    portee: national
+    skills: [avm, renta]
+    types: [appartement, maison]
+    priorite: 2
+    fraicheur_mois: 3
+    consigne: Relever le taux moyen et la durée moyenne des prêts du dernier tableau de bord.
+
+  - nom: Meilleurtaux, baromètre des taux
+    url: https://www.meilleurtaux.com/credit-immobilier/barometre-des-taux.html
+    themes: [taux_credit]
+    portee: national
+    skills: [renta]
+    types: [appartement, maison]
+    priorite: 3
+    fraicheur_mois: 1
+    consigne: Citer les taux par durée du mois en cours, en précisant qu'il s'agit d'un courtier.
+
+  - nom: Empruntis, baromètres régionaux des taux
+    url: https://www.empruntis.com/financement/actualites/barometres_regionaux.php
+    themes: [taux_credit]
+    portee: national
+    skills: [renta]
+    types: [appartement, maison]
+    priorite: 3
+    fraicheur_mois: 1
+    consigne: Citer le taux de la région du bien, en précisant qu'il s'agit d'un courtier.
+
+  - nom: FNAIM, conjoncture du marché
+    url: https://www.fnaim.fr/
+    themes: [prix, delais_negociation]
+    portee: national
+    skills: [avm, renta]
+    types: [appartement, maison]
+    priorite: 2
+    fraicheur_mois: 6
+    consigne: Lire la dernière conférence de presse ou note de conjoncture ; relever délais de vente et marges de négociation.
+
+  - nom: Meilleurs Agents, prix immobiliers par ville
+    url: https://www.meilleursagents.com/prix-immobilier/
+    themes: [prix, loyers]
+    portee: national
+    skills: [avm, renta]
+    types: [appartement, maison]
+    priorite: 3
+    fraicheur_mois: 1
+    consigne: Citer le prix affiché pour la commune comme estimation d'un portail, jamais comme prix de vente constaté.
+
+  - nom: Réseau des observatoires locaux des loyers
+    url: https://www.observatoires-des-loyers.org/
+    themes: [loyers]
+    portee: national
+    skills: [expertisia, renta]
+    types: [appartement, maison]
+    priorite: 1
+    fraicheur_mois: 18
+    consigne: Chercher l'observatoire de l'agglomération du bien ; relever le loyer médian au m² par nombre de pièces.
+
+  - nom: ANIL, loyers du parc privé en France (résultats des OLL)
+    url: https://www.anil.org/etudes-loyers-parc-prive-en-france-oll-edition-2026/
+    themes: [loyers]
+    portee: national
+    skills: [expertisia, renta]
+    types: [appartement, maison]
+    priorite: 2
+    fraicheur_mois: 18
+    consigne: Situer l'agglomération du bien dans l'étude nationale ; chercher aussi l'ADIL du département depuis le site de l'ANIL.
+
+  - nom: Carte des loyers (ministère chargé du logement)
+    url: https://www.ecologie.gouv.fr/politiques-publiques/carte-loyers
+    themes: [loyers]
+    portee: national
+    skills: [expertisia, renta]
+    types: [appartement, maison]
+    priorite: 2
+    fraicheur_mois: 18
+    consigne: Loyers d'annonce par commune ; le skill les lit déjà en données publiques, ne les recopiez pas deux fois.
+
+  - nom: INSEE, dossier complet de la commune
+    url: https://www.insee.fr/fr/statistiques/2011101
+    themes: [demographie]
+    portee: national
+    skills: [expertisia, avm, renta]
+    types: [tous]
+    priorite: 1
+    fraicheur_mois: 36
+    consigne: Ouvrir le dossier de la commune (?geo=COM-code INSEE) ; relever population, ménages, part de locataires, résidences secondaires.
+
+  - nom: Géoportail de l'urbanisme (PLU, servitudes)
+    url: https://www.geoportail-urbanisme.gouv.fr/
+    themes: [projets_urbains]
+    portee: national
+    skills: [expertisia, avm, renta]
+    types: [tous]
+    priorite: 2
+    fraicheur_mois: 36
+    consigne: Repérer les zones de projet (OAP, ZAC) proches du bien ; compléter par le site de la ville ou de la métropole.
+
+  - nom: Société des grands projets (Grand Paris Express)
+    url: https://www.societedesgrandsprojets.fr/
+    themes: [projets_urbains]
+    portee: {departements: ["75", "77", "78", "91", "92", "93", "94", "95"]}
+    skills: [expertisia, avm, renta]
+    types: [tous]
+    priorite: 1
+    fraicheur_mois: 12
+    consigne: Vérifier si une gare du Grand Paris Express est prévue près du bien, et sa date de mise en service annoncée.
+
+  - nom: Immostat, marché de l'immobilier d'entreprise en Île-de-France
+    url: https://www.immostat.com/
+    themes: [immobilier_entreprise]
+    portee: {departements: ["75", "77", "78", "91", "92", "93", "94", "95"]}
+    skills: [expertisia]
+    types: [bureaux, commerce, local_activite, entrepot]
+    priorite: 1
+    fraicheur_mois: 6
+    consigne: Relever demande placée, offre immédiate et loyers moyens du dernier trimestre pour le secteur du bien.
+
+  - nom: Baromètre de l'hôtellerie urbaine (Provence-Alpes-Côte d'Azur)
+    url: https://provence-alpes-cotedazur.com/espace-pro/professionnel-de-la-region/observatoire-du-tourisme/barometre-hotellerie-urbaine-mkg/
+    themes: [immobilier_entreprise]
+    portee: {departements: ["04", "05", "06", "13", "83", "84"]}
+    skills: [expertisia]
+    types: [hotel]
+    priorite: 1
+    fraicheur_mois: 6
+    consigne: Relever taux d'occupation, prix moyen et RevPAR de la ville la plus proche du bien.
+
+  - nom: Le prix des terres (groupe Safer)
+    url: https://www.le-prix-des-terres.fr/
+    themes: [rural]
+    portee: national
+    skills: [expertisia]
+    types: [rural]
+    priorite: 1
+    fraicheur_mois: 12
+    consigne: Relever le prix moyen des terres et prés libres et loués de la petite région agricole du bien.

@@ -15,6 +15,11 @@ Format de `marche.json` : {"texte": "… [1] …", "sources": [{"titre", "url", 
 Règles, vérifiées par `valider()` : chaque source porte un titre, une URL et une date ; tout
 paragraphe qui contient un chiffre renvoie à une source par [n] ; aucune valeur du bien.
 Le modèle décrit le marché ; il n'estime jamais le bien, ni sa valeur, ni son loyer.
+
+Sources prioritaires : `marche/sources.yaml` à la racine du skill (et `mes-sources.yaml` à côté, fusionné
+par-dessus), filtré sur le skill, le type de bien et le département. La consigne les donne au modèle
+dans l'ordre de priorité ; ce qu'il trouve ailleurs doit être signalé dans la note.
+Vérifier le fichier : `python -m immo_commun.marche verifier`.
 """
 import argparse
 import json
@@ -23,7 +28,15 @@ import re
 import sys
 import urllib.request
 
+import yaml
+
 from . import extraction as X
+
+RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+THEMES = {"prix", "delais_negociation", "taux_credit", "loyers", "demographie", "projets_urbains",
+          "immobilier_entreprise", "rural"}
+SKILLS = {"expertisia", "avm", "renta"}
+CHAMPS = ("nom", "url", "themes", "portee", "skills", "types", "priorite", "fraicheur_mois", "consigne")
 
 COMMUN = (
     "Tu rédiges une note de marché immobilier, en français, à partir de sources publiques que tu as consultées. "
@@ -49,11 +62,90 @@ INTERDITS = re.compile(r"(valeur|prix|loyer)\s+(estim\w*|probable|du bien|de ce 
                        r"|le bien (vaut|vaudrait|se loue|se louerait)", re.I)
 
 
-def consigne(skill, secteur, bien=None):
+def charger_sources(dossier=None):
+    """sources.yaml du skill, puis mes-sources.yaml s'il existe : même nom = remplacée, `retirer: true` = écartée."""
+    dossier = dossier or os.path.join(RACINE, "marche")
+    with open(os.path.join(dossier, "sources.yaml"), encoding="utf-8") as f:
+        liste = (yaml.safe_load(f) or {}).get("sources") or []
+    perso = os.path.join(dossier, "mes-sources.yaml")
+    if os.path.exists(perso):
+        with open(perso, encoding="utf-8") as f:
+            ajout = (yaml.safe_load(f) or {}).get("sources") or []
+        noms = {a.get("nom") for a in ajout}
+        liste = [s_ for s_ in liste if s_.get("nom") not in noms] + [a for a in ajout if not a.get("retirer")]
+    return liste
+
+
+def verifier_sources(liste):
+    err, vus = [], set()
+    for i, s_ in enumerate(liste, 1):
+        n = s_.get("nom") or f"source {i}"
+        manque = [k for k in CHAMPS if s_.get(k) in (None, "", [])]
+        if manque:
+            err.append(f"{n} : champ(s) manquant(s) {', '.join(manque)}")
+            continue
+        if n in vus:
+            err.append(f"{n} : nom en double")
+        vus.add(n)
+        if not str(s_["url"]).startswith("https://"):
+            err.append(f"{n} : URL non https")
+        if set(s_["themes"]) - THEMES:
+            err.append(f"{n} : thème inconnu {sorted(set(s_['themes']) - THEMES)}")
+        if set(s_["skills"]) - SKILLS:
+            err.append(f"{n} : skill inconnu {sorted(set(s_['skills']) - SKILLS)}")
+        p = s_["portee"]
+        if p != "national" and not (isinstance(p, dict) and (p.get("departements") or p.get("communes"))):
+            err.append(f"{n} : portée attendue « national », {{departements: [...]}} ou {{communes: [...]}}")
+        if not (isinstance(s_["priorite"], int) and 1 <= s_["priorite"] <= 3):
+            err.append(f"{n} : priorité entre 1 et 3")
+        if not (isinstance(s_["fraicheur_mois"], int) and s_["fraicheur_mois"] > 0):
+            err.append(f"{n} : fraîcheur en mois, entier positif")
+    return err
+
+
+def _dep(insee):
+    c = str(insee or "")
+    return c[:3] if c.startswith("97") else c[:2]
+
+
+def filtrer(liste, skill, type_bien=None, insee=None):
+    """Sources utiles pour ce bien, de la priorité 1 à 3."""
+    out = []
+    for s_ in liste:
+        if skill not in s_.get("skills", []):
+            continue
+        if type_bien and "tous" not in s_.get("types", []) and type_bien not in s_.get("types", []):
+            continue
+        p = s_.get("portee")
+        if isinstance(p, dict) and insee:
+            if str(insee) not in [str(c) for c in p.get("communes") or []] and _dep(insee) not in [str(d) for d in p.get("departements") or []]:
+                continue
+        elif isinstance(p, dict) and not insee:
+            continue  # source locale, emplacement inconnu
+        out.append(s_)
+    return sorted(out, key=lambda x: (x["priorite"], x["nom"]))
+
+
+def bloc_sources(liste):
+    if not liste:
+        return ""
+    lignes = [f"{i}. [{s_['priorite']}] {s_['nom']} — {s_['url']} (pas plus de {s_['fraicheur_mois']} mois) : {s_['consigne']}"
+              for i, s_ in enumerate(liste, 1)]
+    return ("\n\nSources à consulter d'abord, dans cet ordre (priorité entre crochets) :\n" + "\n".join(lignes)
+            + "\nSi tu complètes par une recherche libre, dis-le dans la note. Ne recopie pas les contenus : cite-les.")
+
+
+def consigne(skill, secteur, bien=None, sources=None):
     titre, propre = CONSIGNES[skill]
     b = bien or {}
     desc = ", ".join(str(x) for x in (b.get("type"), f"{b['surface']} m²" if b.get("surface") else None) if x)
-    return f"{COMMUN}\n\nSujet : {propre}\nSecteur : {secteur}" + (f"\nType de bien (contexte seulement) : {desc}" if desc else "")
+    if sources is None:
+        try:
+            sources = filtrer(charger_sources(), skill, b.get("type"), b.get("code_commune"))
+        except FileNotFoundError:
+            sources = []
+    return (f"{COMMUN}\n\nSujet : {propre}\nSecteur : {secteur}" + (f"\nType de bien (contexte seulement) : {desc}" if desc else "")
+            + bloc_sources(sources))
 
 
 def valider(m):
@@ -132,15 +224,24 @@ def chemin(dossier_json, sortie, cle=None):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["verifier"]:
+        liste = charger_sources(argv[1] if len(argv) > 1 else None)
+        err = verifier_sources(liste)
+        if err:
+            sys.exit("sources.yaml refusé :\n- " + "\n- ".join(err))
+        print(f"sources.yaml valide : {len(liste)} source(s)")
+        return
     ap = argparse.ArgumentParser(description="Étude de marché sourcée (modèle configuré par l'utilisateur)")
     ap.add_argument("--skill", choices=list(CONSIGNES), required=True)
     ap.add_argument("--commune", required=True, help="commune ou quartier du bien")
     ap.add_argument("--type", help="type de bien, pour le contexte")
     ap.add_argument("--surface", type=float)
+    ap.add_argument("--insee", help="code INSEE de la commune, pour retenir les sources locales")
     ap.add_argument("--sortie", default="marche.json")
     ap.add_argument("--consigne-seule", action="store_true")
     a = ap.parse_args(argv)
-    bien = {"type": a.type, "surface": a.surface}
+    bien = {"type": a.type, "surface": a.surface, "code_commune": a.insee}
     if a.consigne_seule or not os.environ.get("IMMO_LLM_API_KEY"):
         if not a.consigne_seule:
             print("Aucune clé (IMMO_LLM_API_KEY) : rien n'est demandé. Voici la consigne, à suivre dans Claude ou "

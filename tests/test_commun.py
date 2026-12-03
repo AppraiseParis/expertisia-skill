@@ -551,6 +551,42 @@ class TestTypesBien(unittest.TestCase):
         self.assertEqual(TB.normaliser({"type": "terrain"}, ("appartement", "terrain"))["type"], "terrain")
 
 
+class TestSourcesMarche(unittest.TestCase):
+    def test_fichier_livre_valide(self):
+        from immo_commun import marche as M
+        liste = M.charger_sources()
+        self.assertGreater(len(liste), 10)
+        self.assertEqual(M.verifier_sources(liste), [])
+
+    def test_filtre_emplacement_skill_type(self):
+        from immo_commun import marche as M
+        liste = M.charger_sources()
+        paris = [s["nom"] for s in M.filtrer(liste, "avm", "appartement", "75111")]
+        self.assertTrue(any("Grand Paris" in n for n in paris))
+        lyon = [s["nom"] for s in M.filtrer(liste, "avm", "appartement", "69383")]
+        self.assertFalse(any("Grand Paris" in n for n in lyon))
+        self.assertFalse(any("Immostat" in s["nom"] for s in M.filtrer(liste, "expertisia", "appartement", "75111")))
+        pri = [s["priorite"] for s in M.filtrer(liste, "renta", "appartement", "75111")]
+        self.assertEqual(pri, sorted(pri))
+        self.assertIn("Sources à consulter d'abord", M.consigne("avm", "Paris 11e", {"type": "appartement", "code_commune": "75111"}))
+
+    def test_mes_sources_et_erreurs(self):
+        from immo_commun import marche as M
+        import shutil
+        d = tempfile.mkdtemp()
+        shutil.copy(os.path.join(M.RACINE, "marche", "sources.yaml"), d)
+        liste = M.charger_sources(d)
+        premier = liste[0]["nom"]
+        with open(os.path.join(d, "mes-sources.yaml"), "w", encoding="utf-8") as f:
+            f.write(f"sources:\n  - nom: {premier}\n    retirer: true\n"
+                    "  - {nom: Observatoire local, url: 'http://exemple.org', themes: [loyers], portee: national,"
+                    " skills: [renta], types: [tous], priorite: 5, fraicheur_mois: 12, consigne: lire}\n")
+        liste2 = M.charger_sources(d)
+        self.assertNotIn(premier, [s["nom"] for s in liste2])
+        err = M.verifier_sources(liste2)
+        self.assertTrue(any("https" in e for e in err) and any("priorité" in e for e in err), err)
+
+
 class TestRapport(unittest.TestCase):
     def test_pdf_xlsx(self):
         tmp = tempfile.mkdtemp()
