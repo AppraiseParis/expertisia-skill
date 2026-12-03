@@ -172,7 +172,9 @@ export IMMO_LLM_OPTIONS_MARCHE='{"provider": {"data_collection": "deny", "zdr": 
 ```
 
 Nous utilisons l'adresse mondiale d'OpenRouter parce que l'adresse européenne,
-`eu.openrouter.ai`, est réservée à son offre Enterprise.
+`eu.openrouter.ai`, est réservée à son offre Enterprise. Le lieu d'hébergement effectif dépend donc
+du fournisseur que le routeur retient pour chaque requête : l'outil ne le garantit pas, et nous
+n'affirmons pas que les données restent en Europe.
 
 ## Choix techniques et leurs raisons
 
