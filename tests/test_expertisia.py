@@ -17,7 +17,8 @@ def lancer(dossier):
     p = os.path.join(tmp, "dossier.json")
     with open(p, "w", encoding="utf-8") as f:
         json.dump(dossier, f)
-    r = subprocess.run([sys.executable, os.path.join(SKILL, "scripts", "expertise.py"), p, "--sortie", os.path.join(tmp, "s")],
+    r = subprocess.run([sys.executable, os.path.join(SKILL, "scripts", "expertise.py"), p, "--sortie", os.path.join(tmp, "s"),
+                        "--hors-ligne"],
                        capture_output=True, text=True)
     res = None
     if r.returncode == 0:
@@ -75,6 +76,67 @@ class TestExpertise(unittest.TestCase):
         d["mission"].update(finalite="succession", date_valeur="2024-01-01")
         _, r = lancer(d)
         self.assertTrue(all(c["date"] <= "2024-01-01" for c in r["_comparables"]["retenues"]))
+
+    def test_ponderation_profil_loue(self):
+        _, r = lancer(base(occupation="loue", loyer_annuel_hc=22000, loyer_marche_m2_mensuel=30))
+        self.assertEqual(r["profil"], "loue_marche")
+        self.assertEqual(r["ponderation"], {"comparaison": 0.6, "capitalisation": 0.4})
+        m = {x["id"]: x for x in r["methodes"]}
+        attendu = m["comparaison"]["valeur"] * 0.6 + m["capitalisation"]["valeur"] * 0.4
+        self.assertAlmostEqual(r["valeur_pleine_propriete"], attendu, delta=1000)
+
+    def test_ponderation_expert_justifiee(self):
+        d = base(loyer_marche_m2_mensuel=30)
+        d["ponderation"] = {"comparaison": 3, "capitalisation": 1}
+        r, _ = lancer(d)
+        self.assertNotEqual(r.returncode, 0, "une pondération de l'expert sans justification est refusée")
+        d["ponderation"]["justification"] = "Marché locatif profond, ventes rares dans l'immeuble."
+        _, r = lancer(d)
+        self.assertEqual(r["ponderation"], {"comparaison": 0.75, "capitalisation": 0.25})
+        self.assertIn("pondération de l'expert", r["ponderation_origine"])
+
+    def test_sol_construction_en_controle(self):
+        d = base(type="maison", terrain=400, surface=65, pieces=3)
+        csv_ = fabriquer(os.path.join(tempfile.mkdtemp(), "dvf.csv"))
+        with open(csv_, encoding="utf-8") as f:
+            t = f.read().replace(",Appartement,", ",Maison,").replace(",2,Maison,", ",1,Maison,")
+        with open(csv_, "w", encoding="utf-8") as f:
+            f.write(t)
+        d["dvf_csv"] = [csv_]
+        d["bien"]["sol_construction"] = {"terrain_prix_m2": 300, "cout_construction_m2": 2000, "vetuste": 0.25}
+        _, r = lancer(d)
+        self.assertEqual(r["sol_construction"]["valeur"], 400 * 300 + 65 * 2000 * 0.75)
+        self.assertEqual(r["ponderation"].get("cout"), 0.0, "contrôle sans poids par défaut")
+
+    def test_controle_piece_principale(self):
+        d = base()
+        d["bien"]["plan_pieces"] = [{"nom": "Séjour", "m2": 22}, {"nom": "Chambre", "m2": 11},
+                                    {"nom": "Bureau", "m2": 7}, {"nom": "Cuisine", "m2": 9, "service": True}]
+        _, r = lancer(d)
+        c = r["controle_piece_principale"]
+        self.assertEqual(c["nb"], 2, "pièce de moins de 9 m² et cuisine écartées")
+        self.assertEqual(c["valeur"], c["par_piece"] * 2)
+
+    def test_extraits_vignettes(self):
+        try:
+            import pypdfium2  # noqa: F401
+            from reportlab.pdfgen import canvas
+        except ImportError:
+            self.skipTest("pypdfium2 ou reportlab absent")
+        tmp = tempfile.mkdtemp()
+        os.makedirs(os.path.join(tmp, "pieces"))
+        c = canvas.Canvas(os.path.join(tmp, "pieces", "carrez.pdf"))
+        c.drawString(72, 700, "Le lot presente une superficie privative de 62,40 m2 au sens de la loi Carrez.")
+        c.save()
+        sys.path.insert(0, os.path.join(SKILL, "scripts"))
+        from immo_commun import extraits as X
+        ex = X.produire({"surface": {"doc": "carrez.pdf", "page": 3, "citation": "superficie privative de 62,40 m2"},
+                         "dpe": {"doc": "absent.pdf", "page": 1, "citation": "Classe E"}},
+                        os.path.join(tmp, "pieces"), os.path.join(tmp, "ex"))
+        self.assertEqual(ex[0]["etat"], "exact")
+        self.assertEqual(ex[0]["page"], 1, "la page retrouvée fait foi")
+        self.assertTrue(os.path.exists(ex[0]["img"]))
+        self.assertEqual(ex[1]["etat"], "absent", "une pièce manquante garde son extrait, avec son statut")
 
 
 if __name__ == "__main__":

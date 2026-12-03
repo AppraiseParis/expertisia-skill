@@ -200,17 +200,22 @@ def arrondi(v, pas=1000):
     return int(round(v / pas) * pas)
 
 
-def tableau_comparables(ventes, n=15):
+def tableau_comparables(ventes, n=15, numeros=False):
+    """Tableau des ventes retenues. `numeros` : colonne N° qui renvoie aux repères de la carte."""
     lignes = []
-    for v in ventes[:n]:
-        lignes.append([v["date"], v["adresse"][:48], f"{v['surface']:.0f}", str(v.get("pieces") or ""),
+    for i, v in enumerate(ventes[:n], 1):
+        lignes.append(([str(i)] if numeros else []) + [v["date"], v["adresse"][:48], f"{v['surface']:.0f}", str(v.get("pieces") or ""),
                        f"{v['prix']:,.0f}".replace(",", " "), f"{v['prix_m2']:,}".replace(",", " "),
                        f"{v.get('prix_m2_indexe', v['prix_m2']):,}".replace(",", " "),
                        f"{v.get('distance_m', '')}"])
     brut = [[v["date"], v["adresse"], v["surface"], v.get("pieces"), v["prix"], v["prix_m2"],
              v.get("prix_m2_indexe"), v.get("distance_m"), v["id_mutation"]] for v in ventes]
-    return {"type": "tableau", "colonnes": ["Date", "Adresse", "m²", "P.", "Prix €", "€/m²", "€/m² indexé", "Dist. m"],
-            "lignes": lignes, "brut": brut, "largeurs": [0.11, 0.33, 0.06, 0.04, 0.12, 0.1, 0.12, 0.08],
+    cols = ["Date", "Adresse", "m²", "P.", "Prix €", "€/m²", "€/m² indexé", "Dist. m"]
+    larg = [0.11, 0.33, 0.06, 0.04, 0.12, 0.1, 0.12, 0.08]
+    if numeros:
+        cols, larg = ["N°"] + cols, [0.04, 0.1, 0.34, 0.06, 0.04, 0.11, 0.09, 0.11, 0.07]
+    return {"type": "tableau", "colonnes": cols,
+            "lignes": lignes, "brut": brut, "largeurs": larg,
             "note": f"{len(ventes)} ventes retenues" + (f", les {n} plus proches affichées ; liste complète dans l'export Excel." if len(ventes) > n else ".")
                     + " Source : DVF (DGFiP), DVF géolocalisées, data.gouv.fr (interrogées en ligne)."}
 

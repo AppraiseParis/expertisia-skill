@@ -71,8 +71,12 @@ def consigne(fiche):
         "compléter un champ par déduction ou par habitude ; donner un avis sur la valeur.\n"
         "Pour chaque champ trouvé, recopie mot pour mot un court passage qui le prouve.\n"
         "Réponds en JSON strict, sans texte autour :\n"
-        '{"valeurs": {cle: valeur}, "_sources": {cle: {"doc": nom du fichier, "page": n, "citation": "…"}}, '
-        '"manquants": [cles non trouvées], "alertes": ["incohérence entre pièces, servitude, procédure…"]}\n'
+        '{"valeurs": {cle: valeur}, "_sources": {cle: {"doc": nom du fichier, "page": n, "citation": "…", '
+        '"zone": [x0, y0, x1, y1]}}, "manquants": [cles non trouvées], '
+        '"alertes": ["incohérence entre pièces, servitude, procédure…"]}\n'
+        "La « zone » n'est demandée que pour une photo ou un scan sans texte : le rectangle qui contient "
+        "l'information, en fractions de la page (0 à 1, origine en haut à gauche). Elle sert à la vignette "
+        "de l'extrait en annexe du rapport.\n"
         "Champs à relever :\n" + "\n".join(lignes)
     )
 

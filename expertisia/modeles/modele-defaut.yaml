@@ -5,8 +5,9 @@
 # réserves recopiées mot pour mot). Les chiffres viennent toujours du calcul ; le modèle ne
 # porte que la forme et les textes qui ne changent pas d'un dossier à l'autre.
 #
-# Rubriques disponibles (id) : synthese, mission, designation, methodologie, marche,
-# ajustements, decotes, calcul, conclusion, reserves, fiabilite, sources.
+# Rubriques disponibles (id) : synthese, mission, pieces, designation, environnement,
+# situation_locative, marche, methodologie, ajustements, decotes, ponderation, appreciation,
+# conclusion, reserves, fiabilite, attestation, annexe_extraits, sources, annexe_comparables.
 # Une rubrique absente de la liste est ajoutée à la fin (jamais perdue) ; `masquer: true` la retire.
 # Champs utilisables dans les textes : {marque.nom}, {marque.signataire.nom}, {rapport.reference}…
 
@@ -15,20 +16,29 @@ page: {marges_mm: 18}
 couverture:
   titre: Rapport d'expertise en valeur vénale
   saut_de_page: false
+numeroter: true          # I. Mission, II. Pièces… (les annexes ne sont pas numérotées)
+sommaire: true
 sections:
   - id: synthese
   - id: mission
     texte_avant: "Nous avons été chargés par le mandant d'estimer la valeur du bien désigné ci-après, à la date de valeur indiquée."
+  - id: pieces
   - id: designation
-  - id: methodologie
+  - id: environnement
+  - id: situation_locative
   - id: marche
+  - id: methodologie
   - id: ajustements
   - id: decotes
-  - id: calcul
+  - id: ponderation
+  - id: appreciation
   - id: conclusion
   - id: reserves
   - id: fiabilite
+  - id: attestation
+  - id: annexe_extraits
   - id: sources
+  - id: annexe_comparables
 pied_de_page: "{marque.nom} — rapport {rapport.reference} — document indissociable, toute reproduction partielle le rend caduc"
 numerotation: "Page {page} / {total}"
 signature: true

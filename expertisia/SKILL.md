@@ -27,6 +27,14 @@ Champs à relever : `references/fiche-lecture.yaml`. Lisez titre de propriété,
 surface, DPE, diagnostics, bail, PV d'AG, taxe foncière, plans, photos. Relevez ce qui est écrit,
 rien de plus. Signalez les incohérences entre pièces (deux surfaces différentes, lot absent du titre).
 
+Rangez les pièces dans un dossier `pieces/` à côté de `dossier.json` : le script en tire les
+vignettes de l'annexe « Extraits justificatifs ». Pour une **photo ou un scan** sans texte,
+ajoutez à la source `"zone": [x0, y0, x1, y1]`, le rectangle qui contient l'information en
+fractions de la page (0 à 1, origine en haut à gauche). Notez aussi dans le dossier les pièces
+attendues qui manquent (`"pieces_manquantes": [...]`) : elles deviennent une réserve.
+Si vous lisez un plan coté, reportez les pièces dans `"bien": {"plan_pieces": [{"nom", "m2",
+"service": true si cuisine, entrée, salle d'eau, W.-C.}]}` : il sert au contrôle par la pièce principale.
+
 En ligne de commande, avec une clé d'API facultative, depuis `scripts/` :
 `python -m immo_commun.extraction ../pieces/*.pdf --fiche ../references/fiche-lecture.yaml`
 
@@ -40,6 +48,13 @@ copropriété, risques…) : l'expert répond par une valeur et une phrase de ju
 Si le bien est loué : loyer annuel hors charges, et loyer de marché au m² **selon l'expert**
 (sans lui, la capitalisation n'est pas calculée). Si les droits sont démembrés : nature et âge
 de l'usufruitier ou durée de l'usufruit temporaire.
+
+Pour une maison, proposez la méthode sol + construction en contrôle : prix du terrain au m²,
+coût de construction au m² et vétusté, **donnés par l'expert** (`"sol_construction"` dans `bien`).
+Les poids des méthodes suivent l'occupation ; l'expert peut les changer
+(`"ponderation": {"comparaison": …, "capitalisation": …, "cout": …, "justification": "…"}`),
+justification obligatoire. Demandez enfin, s'il le souhaite, ses atouts et faiblesses du bien
+(`"appreciation"`) et ses remarques sur les transports et commerces (`"environnement"`).
 
 ### 3. Écrire le dossier et calculer
 Écrivez `dossier.json` sur le modèle de `exemples/dossier-exemple.json`, puis depuis la racine du skill :
@@ -59,13 +74,18 @@ data.gouv.fr, enregistrez les réponses dans des fichiers, puis ajoutez au dossi
 `"dvf_fichiers": ["dvf-2025-p1.txt", …]` et `"bien": {"lat": …, "lon": …, "code_commune": "…"}`.
 La marche à suivre est dans `references/dvf.md`.
 
+Le script dessine aussi le plan de situation et la carte des comparables (Plan IGN), et relève la
+zone du PLU (Géoportail de l'urbanisme) et les risques à l'adresse (Géorisques). Ces services
+publics sont en accès libre, sans inscription ni clé. Sans réseau, ajoutez `--hors-ligne` : le
+rapport sort sans ces rubriques.
+
 Le script s'arrête si une décote sort de sa plage ou manque de justification, ou si un
 coefficient du barème est forcé hors plage sans justification : relayez le message tel quel.
 
 ### 4. Présenter le résultat
 Lisez `sortie/resultat.json` et rendez compte en quelques lignes : valeur retenue et fourchette,
-nombre de comparables et rayon, ajustements qui pèsent le plus, indice de fiabilité, réserves
-ajoutées. Proposez de revoir un ajustement ; à chaque changement, relancez le script.
+méthodes et leurs poids, nombre de comparables et rayon, ajustements qui pèsent le plus, indice
+de fiabilité, réserves ajoutées, extraits non vérifiés. Proposez de revoir un ajustement ; à chaque changement, relancez le script.
 
 ### 5. Reproduire le rapport du cabinet
 Si l'utilisateur fournit un de ses rapports (PDF, Word), suivez `references/reproduire-un-modele.md` :

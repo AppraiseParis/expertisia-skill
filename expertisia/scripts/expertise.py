@@ -6,6 +6,8 @@
 
 Entrée : dossier.json (voir exemples/dossier-exemple.json). Sorties dans --sortie :
   comparables.json   ventes DVF retenues et écartées (réutilisées si on relance)
+  extraits/          vignettes des extraits justificatifs (pièce, page, zone surlignée)
+  carte-*.png        plan de situation et carte des comparables (fond Plan IGN, sans clé)
   resultat.json      tous les chiffres et le détail du calcul
   rapport.json       le contenu du rapport, à mettre en forme avec immo_commun.rapport
 
@@ -15,6 +17,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import statistics
 import sys
 
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -139,6 +142,8 @@ def main(argv=None):
     ap.add_argument("--sortie", default="sortie")
     ap.add_argument("--bareme", default=os.path.join(RACINE, "bareme", "bareme.yaml"))
     ap.add_argument("--mon-bareme", help="barème personnel, fusionné par-dessus")
+    ap.add_argument("--hors-ligne", action="store_true", help="sans cartes ni risques/urbanisme (aucun appel réseau hors DVF)")
+    ap.add_argument("--sans-extraits", action="store_true", help="ne pas produire les vignettes des extraits")
     a = ap.parse_args(argv)
     os.makedirs(a.sortie, exist_ok=True)
     with open(a.dossier, encoding="utf-8") as f:
@@ -195,9 +200,10 @@ def main(argv=None):
         sys.exit("Décotes refusées :\n- " + "\n- ".join(err))
     v_comp = corps * k_dec + forf - res["travaux"]
 
-    # Occupation et capitalisation
+    # ── Méthodes ────────────────────────────────────────────────────────────
     pond = cfg_dec["ponderation"]
     loue = bien.get("occupation") == "loue"
+    maison = bien.get("type") == "maison"
     zone = res["zone"]
     taux = P["taux_capitalisation"]["valeur"][zone]
     dpe = (bien.get("dpe") or "").upper()
@@ -206,6 +212,7 @@ def main(argv=None):
     loyer_marche = (bien.get("loyer_marche_m2_mensuel") or 0) * bien["surface"] * 12
     loyer = bien.get("loyer_annuel_hc") if loue else None
     revenu = loyer or loyer_marche
+    v_libre = v_comp
     cap = None
     if revenu:
         net = revenu * (1 - pond["charges_non_recuperables"])
@@ -220,10 +227,69 @@ def main(argv=None):
                       "loue_sous_marche" if r < pond["seuil_sous_marche"] else "loue_marche")
         else:
             profil = "loue_marche"
-    poids = dos.get("ponderation") or {k: pond[profil][k] for k in ("comparaison", "capitalisation")}
-    if not cap:
-        poids = {"comparaison": 1.0, "capitalisation": 0.0}
-    v = v_comp * poids["comparaison"] + (cap["valeur"] if cap else 0) * poids["capitalisation"]
+    # Sol + construction (maison) : chiffres de l'expert, jamais devinés. Contrôle sans poids par défaut.
+    sc = bien.get("sol_construction") or {}
+    cout = None
+    if maison and sc.get("terrain_prix_m2") and sc.get("cout_construction_m2") and bien.get("terrain"):
+        vet = float(sc.get("vetuste") or 0)
+        v_sol = bien["terrain"] * sc["terrain_prix_m2"]
+        v_bati = bien["surface"] * sc["cout_construction_m2"] * (1 - vet)
+        cout = {"terrain": round(v_sol), "construction": round(v_bati), "vetuste": vet, "valeur": round(v_sol + v_bati),
+                "detail": [f"Terrain : {nombre(bien['terrain'])} m² × {nombre(sc['terrain_prix_m2'])} €/m² = {euros(round(v_sol))}",
+                           f"Construction : {nombre(bien['surface'], 2)} m² × {nombre(sc['cout_construction_m2'])} €/m² "
+                           f"× (1 − vétusté {pct(vet, 0, False)}) = {euros(round(v_bati))}"]
+                          + ([f"Source des chiffres : {sc['source']}"] if sc.get("source") else [])}
+    # Contrôle par la pièce principale (appartement) : seconde lecture, sans poids.
+    piece = None
+    ref_pp = {int(k): v for k, v in (P.get("surface_par_piece", {}).get("valeur") or {}).items()}
+    pp = bien.get("plan_pieces")
+    if pp:
+        retenues = [x for x in pp if (x.get("m2") or 9) >= 9 and not x.get("service")]
+        ecartees = [x for x in pp if x not in retenues]
+        nb_pp = len(retenues)
+    else:
+        retenues, ecartees, nb_pp = None, None, int(bien.get("pieces") or 0)
+    if not maison and nb_pp and ref_pp and v_comp:
+        m2 = v_comp / bien["surface"]
+        ref = ref_pp.get(min(nb_pp, 5), 20)
+        par_piece = round(m2 * ref)
+        v_piece = par_piece * nb_pp
+        e = (v_piece - v_comp) / v_comp
+        lecture = ("Les deux lectures concordent : la surface du bien est conforme à ce que sa typologie laisse attendre."
+                   if abs(e) <= 0.08 else
+                   f"La valeur à la pièce est inférieure de {abs(e):.0%} : le bien offre plus de surface que sa typologie n'en suppose."
+                   if e < 0 else
+                   f"La valeur à la pièce est supérieure de {e:.0%} : le bien est exigu pour sa typologie, ce que la valeur au m² seule ne montre pas.")
+        piece = {"nb": nb_pp, "ref": ref, "par_piece": par_piece, "valeur": v_piece, "ecart": round(e, 4), "lecture": lecture,
+                 "retenues": retenues, "ecartees": ecartees}
+
+    methodes = [{"id": "comparaison", "nom": "Comparaison directe", "valeur": round(v_comp)}]
+    if cap:
+        methodes.append({"id": "capitalisation", "nom": "Capitalisation du revenu", "valeur": cap["valeur"]})
+    if cout:
+        methodes.append({"id": "cout", "nom": "Sol + construction", "valeur": cout["valeur"]})
+    defaut = {"comparaison": pond[profil]["comparaison"], "capitalisation": pond[profil]["capitalisation"], "cout": 0.0}
+    saisie = dos.get("ponderation")
+    if saisie:
+        if not str(saisie.get("justification") or "").strip():
+            sys.exit("Pondération de l'expert refusée : une justification est requise (\"ponderation\": {…, \"justification\": \"…\"}).")
+        brut = {m["id"]: float(saisie.get(m["id"]) or 0) for m in methodes}
+        origine = "pondération de l'expert — " + saisie["justification"].strip()
+    else:
+        brut = {m["id"]: defaut[m["id"]] for m in methodes}
+        origine = {"libre": "profil « bien libre » : comparaison seule, la capitalisation d'un loyer théorique ne donnerait qu'une valeur occupée",
+                   "loue_marche": "profil « loué au prix du marché »",
+                   "loue_sous_marche": f"profil « loué sous le marché » (loyer < {pond['seuil_sous_marche']:.0%} du loyer de marché)",
+                   "loue_tres_sous_marche": f"profil « loué très sous le marché » (loyer < {pond['seuil_tres_sous_marche']:.0%} du loyer de marché)"}[profil]
+    tot = sum(brut.values())
+    if tot <= 0:
+        brut, tot = {"comparaison": 1.0}, 1.0
+    for m in methodes:
+        m["poids"] = round(brut.get(m["id"], 0) / tot, 4)
+        m["contribution"] = round(m["valeur"] * m["poids"])
+        m["ecart_comparaison"] = round((m["valeur"] - v_comp) / v_comp, 4) if m["id"] != "comparaison" else None
+    v = sum(m["valeur"] * m["poids"] for m in methodes)
+    poids = {m["id"]: m["poids"] for m in methodes}
     divergence = abs(cap["valeur"] - v_comp) / v_comp if cap else None
     r_droit, droit_txt = ratio_droit(dos.get("droit"), demb)
     v_pp = v
@@ -233,18 +299,65 @@ def main(argv=None):
     valeur = C.arrondi(v)
     bas, haut = C.fourchette(valeur, ecart)
     srcs = dos.get("sources") or {}
+
+    # ── Pièces, extraits, environnement, cartes ────────────────────────────
+    base_dos = os.path.dirname(os.path.abspath(a.dossier))
+    rep_pieces = os.path.join(base_dos, dos.get("pieces", "pieces"))
+    extraits = []
+    if srcs and not a.sans_extraits:
+        try:
+            from immo_commun import extraits as X
+            extraits = X.produire(srcs, rep_pieces, os.path.join(a.sortie, "extraits"))
+        except ImportError:
+            print("[extraits] pypdfium2 ou Pillow manquant : pip install -r requirements.txt", file=sys.stderr)
+    n_extrait = {}
+    for e in extraits:
+        for c in e["champs"]:
+            n_extrait[c] = e["n"]
+            if e["etat"] == "exact":  # citation retrouvée sur la couche texte : c'est la page retrouvée qui fait foi
+                s_ = srcs[c]
+                if e.get("page") and s_.get("page") != e["page"]:
+                    s_["statut"] = f"vérifiée (page corrigée, annoncée p. {s_.get('page')})"
+                    s_["page"] = e["page"]
+                s_["verifiee"] = True
     score, score_det = fiabilite(res, mission, srcs)
+    env = dos.get("environnement_donnees")
+    if env is None and not a.hors_ligne:
+        from immo_commun import environnement as ENV
+        env = {"risques": ENV.risques(bien["lat"], bien["lon"]), "urbanisme": ENV.urbanisme(bien["lat"], bien["lon"])}
+    env = env or {}
+    cartes = {}
+    if not a.hors_ligne:
+        try:
+            from immo_commun import cartes as K
+            cartes["situation"] = K.carte((bien["lat"], bien["lon"]), os.path.join(a.sortie, "carte-situation.png"),
+                                          zoom=16, legende="repère rouge : le bien")["chemin"]
+            pts = [(c.get("lat"), c.get("lon"), i) for i, c in enumerate(res["comparables"][:30], 1)]
+            cartes["comparables"] = K.carte((bien["lat"], bien["lon"]), os.path.join(a.sortie, "carte-comparables.png"), pts,
+                                            legende="ventes numérotées comme en annexe")["chemin"]
+        except Exception as e:
+            print(f"[cartes] non produites ({e})", file=sys.stderr)
 
     resultat = {"valeur_retenue": valeur, "fourchette": [bas, haut], "valeur_pleine_propriete": C.arrondi(v_pp),
-                "valeur_comparaison": round(v_comp), "capitalisation": cap, "ponderation": poids, "profil": profil,
+                "valeur_comparaison": round(v_comp), "valeur_libre": round(v_libre), "capitalisation": cap,
+                "sol_construction": cout, "controle_piece_principale": piece, "methodes": methodes,
+                "ponderation": poids, "ponderation_origine": origine, "profil": profil,
                 "divergence": divergence, "coef_decotes": k_dec, "decotes": l_dec, "ratio_droit": r_droit,
-                "fiabilite": score, "fiabilite_detail": score_det, **{k: res[k] for k in res if k not in ("comparables",)}}
+                "fiabilite": score, "fiabilite_detail": score_det, "extraits": extraits, "environnement": env,
+                "cartes": cartes, **{k: res[k] for k in res if k not in ("comparables",)}}
     with open(os.path.join(a.sortie, "resultat.json"), "w", encoding="utf-8") as f:
         json.dump(resultat, f, ensure_ascii=False, indent=1)
 
     # ── rapport ─────────────────────────────────────────────────────────────
+    recues = sorted({s.get("doc") for s in srcs.values() if s.get("doc")}
+                    | set(dos.get("pieces_recues") or [])
+                    | ({f for f in os.listdir(rep_pieces) if not f.startswith(".")} if os.path.isdir(rep_pieces) else set()))
+    manquantes = list(dos.get("pieces_manquantes") or [])
     reserves = [r for r in norme["responsabilite"]
                 if not (mission.get("visite") == "complete" and r.startswith("En l'absence de visite"))]
+    if manquantes:
+        reserves.insert(0, "Les pièces suivantes n'ont pas été communiquées et n'ont donc pu être vérifiées : "
+                        + ", ".join(manquantes) + ". La valeur est établie sous réserve de leur contenu.")
     if mission.get("visite") != "complete":
         reserves.append("Le bien n'a pas fait l'objet d'une visite intérieure complète : la valeur est donnée sous réserve de son état réel.")
     if comps.get("elargi"):
@@ -264,92 +377,243 @@ def main(argv=None):
         reserves.append(droit_txt + ("." if fiscale else ". Barème fiscal retenu à défaut d'approche économique ; pour une finalité non fiscale, le marché peut s'en écarter."))
 
     lib_type = {"appartement": "Appartement", "maison": "Maison"}.get(bien.get("type"), "Logement")
-    desig = [["Adresse", bien.get("adresse_normalisee") or bien.get("adresse", "")], ["Nature", lib_type],
+    adresse = bien.get("adresse_normalisee") or bien.get("adresse", "")
+    desig = [["Adresse", adresse], ["Nature", lib_type],
              ["Surface habitable", f"{nombre(bien['surface'], 2)} m²"], ["Pièces principales", str(bien.get("pieces") or "—")]]
-    if bien.get("type") != "maison" and bien.get("etage") is not None:
+    for k, lib in (("lots", "Lots de copropriété"), ("cadastre", "Références cadastrales")):
+        if bien.get(k):
+            desig.insert(2, [lib, str(bien[k])])
+    if not maison and bien.get("etage") is not None:
         desig.append(["Étage", f"{bien['etage']} / {bien.get('etages_total') or '?'} — {'avec' if bien.get('ascenseur') else 'sans'} ascenseur"])
-    for k, lib in (("etat", "État"), ("dpe", "DPE"), ("terrain", "Terrain (m²)"), ("annee_construction", "Année de construction")):
+    for k, lib in (("etat", "État"), ("dpe", "DPE"), ("terrain", "Terrain (m²)"), ("annee_construction", "Année de construction"),
+                   ("vue", "Vue"), ("vis_a_vis", "Vis-à-vis"), ("cote", "Exposition sur rue ou cour")):
         if bien.get(k):
             desig.append([lib, str(bien[k])])
     if res["annexes"]:
         desig.append(["Annexes", ", ".join(f"{x['libelle']} {nombre(x['surface'], 1)} m²" for x in res["annexes"])])
     if res["forfaits"]:
         desig.append(["Dépendances", ", ".join(x["libelle"] for x in res["forfaits"])])
-    desig.append(["Occupation", "Loué" + (f" ({euros(loyer)}/an HC)" if loyer else "") if loue else "Libre"])
+    for k, lib in (("diagnostics", "Diagnostics techniques"), ("servitudes", "Servitudes"), ("travaux_votes", "Travaux votés en AG"),
+                   ("procedures", "Procédures en cours")):
+        if bien.get(k):
+            desig.append([lib, str(bien[k])])
+    # renvoi vers l'extrait justificatif : « (extrait 3) »
+    renvoi = {"Surface habitable": "surface", "DPE": "dpe", "Lots de copropriété": "lots", "Étage": "etage",
+              "Pièces principales": "pieces", "Année de construction": "annee_construction", "Terrain (m²)": "terrain",
+              "Diagnostics techniques": "diagnostics", "Servitudes": "servitudes", "Travaux votés en AG": "travaux_votes"}
+    for l in desig:
+        c = renvoi.get(l[0])
+        if c in srcs:
+            s_ = srcs[c]
+            l[1] += f" — {s_.get('doc', '')}, p. {s_.get('page', '?')}" + (f" (extrait {n_extrait[c]})" if c in n_extrait else "")
 
     st = res["stats"]
-    meth = [f"Méthode principale : comparaison directe avec {st['n']} ventes de logements comparables "
-            f"(DVF, rayon {res['rayon_m']} m, surfaces ± 30 %), ramenées à la date de valeur."]
-    if cap:
-        meth.append(f"Méthode de contrôle : capitalisation du revenu ({cap['base']}). Poids retenus : comparaison "
-                    f"{poids['comparaison']:.0%}, capitalisation {poids['capitalisation']:.0%}."
-                    + (" Bien libre : capitaliser un loyer théorique ne donnerait qu'une valeur occupée, la capitalisation reste un contrôle." if profil == "libre" else ""))
-    meth.append(f"Zone de marché : {zone} ({res['zone_source']}).")
+    # Marché local : ventes par année
+    par_an = {}
+    for c in res["comparables"]:
+        par_an.setdefault(c["date"][:4], []).append(c.get("prix_m2"))
+    marche_an = [[an, str(len(xs)), nombre(statistics.median(xs))] for an, xs in sorted(par_an.items())]
+    marche = [{"type": "cles", "paires": [
+        ["Ventes comparables retenues", f"{st['n']} ventes d'un seul logement, rayon {res['rayon_m']} m, surfaces ± 30 %"],
+        ["Période des ventes", f"{min(par_an)} à {max(par_an)}" if par_an else "—"],
+        ["Médiane indexée à la date de valeur", f"{nombre(res['prix_m2_base'])} €/m² (Q1 {nombre(st['q1'])} · Q3 {nombre(st['q3'])})"],
+        ["Dispersion (écart interquartile / médiane)", pct(res.get("dispersion"), 0, False)],
+        ["Tendance annuelle retenue", pct(res.get("indexation"), 2)],
+        ["Zone de marché", f"{zone} ({res['zone_source']})"]]},
+        {"type": "tableau", "colonnes": ["Année", "Ventes", "Médiane €/m² (non indexée)"], "lignes": marche_an,
+         "largeurs": [0.2, 0.2, 0.6]},
+        {"type": "texte", "texte": "DVF paraît deux fois par an avec environ six mois de retard : les ventes les plus "
+                                   "récentes ne sont pas encore publiées. La médiane de chaque année est donnée hors "
+                                   "indexation, telle que les ventes ont été signées."}]
 
-    calc = [["Médiane des ventes (indexée)", f"{nombre(res['prix_m2_base'])} €/m²"],
-            ["Coefficient du barème", f"× {res['coef_global']:.4f}".replace(".", ",")],
-            ["Prix au m² ajusté", f"{nombre(res['prix_m2_ajuste'])} €/m²"],
-            ["Surface pondérée", f"{nombre(res['surface_ponderee'], 2)} m²"]]
-    for x in res["forfaits"]:
-        calc.append([x["libelle"], euros(x["valeur"])])
-    if res["travaux"]:
-        calc.append(["Travaux déduits", "−" + euros(res["travaux"])])
-    if k_dec != 1:
-        calc.append(["Décotes de l'expert", pct(k_dec - 1)])
+    # Environnement
+    env_blocs = []
+    if cartes.get("situation"):
+        env_blocs.append({"type": "image", "chemin": cartes["situation"], "hauteur_max_mm": 95,
+                          "legende": "Plan de situation. Fond : Plan IGN, Géoplateforme."})
+    env_paires = []
+    urb = env.get("urbanisme")
+    if urb:
+        env_paires.append(["Urbanisme (PLU)", " ; ".join(f"zone {u['libelle']}" + (f" — {u['libelong']}" if u.get("libelong") else "")
+                                                           + (f" ({u['date']})" if u.get("date") else "") for u in urb)])
+    elif urb is not None:
+        env_paires.append(["Urbanisme (PLU)", "aucun document d'urbanisme publié au Géoportail de l'urbanisme à cet emplacement"])
+    rq = env.get("risques")
+    if rq:
+        env_paires.append(["Risques naturels", "; ".join(f"{l} ({s.lower()})" for l, s in rq["naturels"]) or "aucun recensé"])
+        conc = [(l, s) for l, s in rq["technologiques"] if "non concern" not in str(s).lower()]
+        env_paires.append(["Risques technologiques", "; ".join(f"{l} ({s.lower()})" for l, s in conc) or "aucun à l'adresse"])
+    for k, lib in (("transports", "Transports"), ("commerces", "Commerces et services"), ("quartier", "Quartier")):
+        if (dos.get("environnement") or {}).get(k):
+            env_paires.append([lib, dos["environnement"][k]])
+    if env_paires:
+        env_blocs.append({"type": "cles", "paires": env_paires})
+    if rq or urb:
+        env_blocs.append({"type": "texte", "texte": "Sources : Géorisques (état des risques à l'adresse) et Géoportail de "
+                                                    "l'urbanisme, consultés à la date du rapport. Ces éléments décrivent le "
+                                                    "site ; ils n'entrent pas dans le calcul."})
+
+    # Situation locative
+    loc = [["Occupation", "Loué" if loue else "Libre"]]
     if loue:
-        calc.append(["Décote d'occupation", pct(-P["occupation_decote"]["valeur"])])
-    calc.append(["Valeur par comparaison", euros(round(v_comp))])
+        loc += [["Loyer annuel hors charges", euros(loyer) if loyer else "non communiqué"]]
+        for k, lib in (("bail_date", "Prise d'effet du bail"), ("bail_type", "Type de bail")):
+            if bien.get(k):
+                loc.append([lib, str(bien[k])])
+    if bien.get("loyer_marche_m2_mensuel"):
+        loc.append(["Loyer de marché (selon l'expert)", f"{nombre(bien['loyer_marche_m2_mensuel'], 2)} €/m²/mois, soit {euros(round(loyer_marche))}/an"])
+    for k, lib in (("charges_copro", "Charges de copropriété (an)"), ("taxe_fonciere", "Taxe foncière (an)")):
+        if bien.get(k):
+            loc.append([lib, euros(bien[k])])
+
+    # Méthodes
+    blocs_meth = [
+        {"type": "texte", "texte": "<b>Comparaison directe.</b> Valeur déduite des prix au m² de ventes comparables, "
+                                   "ajustés aux différences du bien."},
+        {"type": "cles", "paires": [["Médiane des ventes (indexée)", f"{nombre(res['prix_m2_base'])} €/m²"],
+                                    ["Coefficient du barème", f"× {res['coef_global']:.4f}".replace(".", ",")],
+                                    ["Prix au m² ajusté", f"{nombre(res['prix_m2_ajuste'])} €/m²"],
+                                    ["Surface pondérée", f"{nombre(res['surface_ponderee'], 2)} m²"]]
+                                   + [[x["libelle"], euros(x["valeur"])] for x in res["forfaits"]]
+                                   + ([["Travaux déduits", "−" + euros(res["travaux"])]] if res["travaux"] else [])
+                                   + ([["Décotes de l'expert", pct(k_dec - 1)]] if k_dec != 1 else [])
+                                   + ([["Décote d'occupation", pct(-P["occupation_decote"]["valeur"])]] if loue else [])
+                                   + [["<b>Valeur par comparaison</b>", f"<b>{euros(round(v_comp))}</b>"]]}]
     if cap:
-        calc.append(["Valeur par capitalisation", f"{euros(cap['valeur'])} ({euros(cap['revenu_net'])} nets / {pct(cap['taux'], 2, False)})"])
+        blocs_meth += [{"type": "texte", "texte": "<b>Capitalisation du revenu.</b> Valeur = revenu net annuel ÷ taux de "
+                                                  "capitalisation de marché."},
+                       {"type": "cles", "paires": [["Loyer annuel", f"{euros(cap['loyer_annuel'])} ({cap['base']})"],
+                                                   ["Revenu net (charges non récupérables déduites)", euros(cap["revenu_net"])],
+                                                   ["Taux de capitalisation", pct(cap["taux"], 2, False) + f" (zone {zone}" + (", DPE " + dpe if dpe in "ABFG" and dpe else "") + ")"],
+                                                   ["<b>Valeur par capitalisation</b>", f"<b>{euros(cap['valeur'])}</b>"]]}]
+    if cout:
+        blocs_meth += [{"type": "texte", "texte": "<b>Sol + construction.</b> Valeur = terrain + coût de reconstruction "
+                                                  "à neuf − vétusté (Charte III-2.7). Chiffres fournis par l'expert."},
+                       {"type": "liste", "elements": cout["detail"] + [f"<b>Valeur sol + construction : {euros(cout['valeur'])}</b>"]}]
+    if piece:
+        det_p = [f"Seconde lecture, sans poids : elle sert de correctif à la méthode par la surface. Est pièce principale "
+                 f"toute pièce d'au moins 9 m², éclairable et chauffable."]
+        if piece["retenues"] is not None:
+            det_p.append("Pièces principales retenues : " + ", ".join(f"{x.get('nom')} ({nombre(x.get('m2'), 1)} m²)" if x.get("m2") else str(x.get("nom")) for x in piece["retenues"]))
+            if piece["ecartees"]:
+                det_p.append("Écartées : " + ", ".join(f"{x.get('nom')}" + (" — pièce de service" if x.get("service") else f" — {nombre(x.get('m2'), 1)} m², sous 9 m²") for x in piece["ecartees"]))
+        else:
+            det_p.append("Aucun plan coté n'a été lu : le décompte reprend le nombre de pièces déclaré.")
+        det_p += [f"Surface de référence {piece['ref']} m²/pièce × {nombre(round(v_comp / bien['surface']))} €/m² = "
+                  f"{euros(piece['par_piece'])} la pièce principale ; × {piece['nb']} = {euros(piece['valeur'])}, contre "
+                  f"{euros(round(v_comp))} par la surface.", piece["lecture"]]
+        blocs_meth += [{"type": "texte", "texte": "<b>Contrôle par la pièce principale.</b>"}, {"type": "liste", "elements": det_p}]
+
+    lignes_pond = [[m["nom"], euros(m["valeur"]), pct(m["poids"], 0, False),
+                    euros(m["contribution"]) if m["poids"] else "—",
+                    "méthode principale" if m["id"] == "comparaison" else
+                    (f"retenue ; écart {pct(m['ecart_comparaison'], 1)} avec la comparaison" if m["poids"] else
+                     f"contrôle sans poids ; écart {pct(m['ecart_comparaison'], 1)} avec la comparaison")] for m in methodes]
+    lignes_pond.append(["<b>Valeur pondérée</b>", "", "100 %", f"<b>{euros(round(v_pp))}</b>", ""])
+    pond_blocs = [{"type": "texte", "texte": f"Moyenne pondérée des méthodes applicables — {origine}."},
+                  {"type": "tableau", "colonnes": ["Méthode", "Valeur", "Poids", "Contribution", "Rôle"], "lignes": lignes_pond,
+                   "largeurs": [0.24, 0.15, 0.09, 0.15, 0.37]}]
+    if divergence and divergence > pond["divergence"]:
+        pond_blocs.append({"type": "texte", "texte": f"⚠ Écart entre méthodes de {divergence:.0%} (seuil {pond['divergence']:.0%}) : "
+                                                     "à commenter par l'expert."})
     if r_droit != 1:
-        calc += [["Valeur en pleine propriété", euros(C.arrondi(v_pp))], ["Ratio du droit évalué", pct(r_droit, 0, False)]]
+        pond_blocs.append({"type": "cles", "paires": [["Valeur en pleine propriété", euros(C.arrondi(v_pp))],
+                                                      ["Ratio du droit évalué", pct(r_droit, 0, False)],
+                                                      ["Valeur du droit", euros(valeur)]]})
+
+    # Appréciation : plus-values et moins-values, tirées des ajustements réellement appliqués
+    plus = [f"{l['libelle']} : {l['option_libelle']} ({pct(l['coef'] - 1)})" for l in res["lignes_bareme"] if l["coef"] > 1]
+    moins = [f"{l['libelle']} : {l['option_libelle']} ({pct(l['coef'] - 1)})" for l in res["lignes_bareme"] if l["coef"] < 1]
+    for l in l_dec:
+        if not l.get("total") and l["retenue"]:
+            (plus if l["retenue"] > 0 else moins).append(f"{l['item']} ({pct(l['retenue'])}) — {l['justification']}")
+    ap_ = dos.get("appreciation") or {}
+    plus = list(ap_.get("atouts") or []) + plus
+    moins = list(ap_.get("faiblesses") or []) + moins
+
+    certif = ["Les faits exposés dans le présent rapport sont exacts à ma connaissance.",
+              "Les analyses et conclusions n'engagent que l'expert soussigné et sont impartiales.",
+              "L'expert n'a aucun intérêt dans le bien objet du présent rapport."]
+    independance = (dos.get("independance") or
+                    "L'évaluateur déclare avoir conduit la présente mission en toute indépendance et objectivité. Il atteste "
+                    "n'avoir aucun intérêt, présent ou futur, dans le bien évalué, ni de lien avec les parties susceptible "
+                    "d'affecter son impartialité. Sa rémunération n'est pas liée au résultat de l'évaluation.")
 
     secs = {
         "synthese": {"titre": "Synthèse", "blocs": [{"type": "cles", "paires": [
-            ["Bien", f"{lib_type}, {nombre(bien['surface'], 2)} m², {bien.get('adresse_normalisee') or bien.get('adresse', '')}"],
+            ["Bien", f"{lib_type}, {nombre(bien['surface'], 2)} m², {adresse}"],
             [norme["valeurTerme"], euros(valeur)], ["Fourchette", f"{euros(bas)} à {euros(haut)}"],
+            ["Méthodes", ", ".join(f"{m['nom'].lower()} {pct(m['poids'], 0, False)}" for m in methodes if m["poids"])],
             ["Date de valeur", dv_fr], ["Indice de fiabilité", f"{score}/100"]]}]},
         "mission": {"titre": "Mission", "blocs": [{"type": "cles", "paires": [x for x in [
             ["Mandant", mission.get("mandant")], ["Finalité", mission.get("finalite")],
             ["Référentiel", norme["organisme"]], ["Visite", {"complete": "Visite intérieure complète", "exterieure": "Visite extérieure",
                                                              "sans": "Sans visite (sur pièces)"}.get(mission.get("visite"), "—")],
-            ["Date de visite", mission.get("date_visite")]] if x[1]]},
+            ["Date de visite", mission.get("date_visite")], ["Date de valeur", dv_fr]] if x[1]]},
             {"type": "texte", "texte": f"<b>{norme['valeurTerme']}</b> — {norme['valeurDef']}"}]},
-        "designation": {"titre": "Désignation du bien", "blocs": [{"type": "cles", "paires": desig}]},
-        "methodologie": {"titre": "Méthodologie", "blocs": [{"type": "texte", "texte": t} for t in meth]},
-        "marche": {"titre": "Ventes de comparaison", "blocs": [
-            {"type": "texte", "texte": " ".join(res["detail"][:2])}, C.tableau_comparables(res["comparables"])]
-            + ([{"type": "tableau", "colonnes": ["Date", "Adresse", "€/m²", "Motif d'exclusion"],
-                 "lignes": [[e["date"], e["adresse"][:45], nombre(e["prix_m2"]), e["motif"]] for e in res["ecartees"][:10]],
-                 "largeurs": [0.12, 0.38, 0.1, 0.4],
-                 "note": f"{len(res['ecartees'])} vente(s) écartée(s) — montrées pour que rien ne disparaisse sans explication."}]
-               if res["ecartees"] else [])},
+        "pieces": {"titre": "Pièces communiquées", "blocs": (
+            [{"type": "liste", "elements": recues}] if recues else [{"type": "texte", "texte": "Aucune pièce justificative."}])
+            + ([{"type": "texte", "texte": "<b>Non communiquées :</b> " + ", ".join(manquantes) + "."}] if manquantes else [])},
+        "designation": {"titre": "Désignation et description du bien", "blocs": [{"type": "cles", "paires": desig}]},
+        "environnement": {"titre": "Situation et environnement", "blocs": env_blocs},
+        "situation_locative": {"titre": "Situation locative et charges", "blocs": [{"type": "cles", "paires": loc}]},
+        "marche": {"titre": "Marché local", "blocs": marche},
+        "methodologie": {"titre": "Méthodes d'évaluation", "blocs": blocs_meth},
         "ajustements": {"titre": "Ajustements du barème", "blocs": [C.tableau_bareme(res["lignes_bareme"])]
                         + ([{"type": "tableau", "colonnes": ["Annexe", "m²", "Coef.", "m² pondérés", "Justification"],
                              "lignes": [[x["libelle"], nombre(x["surface"], 1), nombre(x["coef"], 2), nombre(x["surface_ponderee"], 2), x["justification"]]
                                         for x in res["annexes"]], "largeurs": [0.22, 0.08, 0.08, 0.12, 0.5]}] if res["annexes"] else [])},
         "decotes": {"titre": "Décotes et surcotes d'appréciation", "blocs": [
-            {"type": "tableau", "colonnes": ["Famille", "Ajustement", "Saisi", "Retenu", "Justification"],
+            {"type": "tableau", "colonnes": ["Famille", "Ajustement", "Saisi", "Retenu", "Impact", "Justification"],
              "lignes": [[l["famille"], l["item"], pct(l["saisie"]) if l["saisie"] is not None else "", pct(l["retenue"]),
+                         ("" if l.get("total") else euros(round(corps * l["retenue"]))),
                          l["justification"] + (" — non-cumul avec un ajustement corrélé" if l.get("non_cumul") else "")] for l in l_dec],
-             "largeurs": [0.15, 0.2, 0.09, 0.09, 0.47]}] if l_dec else [
+             "largeurs": [0.13, 0.17, 0.08, 0.08, 0.11, 0.43]}] if l_dec else [
             {"type": "texte", "texte": "Aucune décote ni surcote d'appréciation n'a été retenue."}]},
-        "calcul": {"titre": "Calcul de la valeur", "blocs": [{"type": "cles", "paires": calc}]},
+        "ponderation": {"titre": "Synthèse pondérée des méthodes", "blocs": pond_blocs},
+        "appreciation": {"titre": "Appréciation générale", "blocs": [
+            {"type": "texte", "texte": "<b>Éléments de plus-value</b>"},
+            {"type": "liste", "elements": plus} if plus else {"type": "texte", "texte": "Aucun atout marquant relevé."},
+            {"type": "texte", "texte": "<b>Éléments de moins-value</b>"},
+            {"type": "liste", "elements": moins} if moins else {"type": "texte", "texte": "Aucune faiblesse marquante relevée."}]},
         "conclusion": {"titre": "Conclusion", "blocs": [{"type": "texte", "texte":
             f"Au {dv_fr}, nous estimons la {norme['valeurTerme'].lower()} du bien à <b>{euros(valeur)}</b>, "
             f"dans une fourchette de {euros(bas)} à {euros(haut)}. {norme['expressionValeur']}"},
             {"type": "texte", "texte": norme["conformite"]}]},
         "reserves": {"titre": norme["hypothesesLabel"], "blocs": [{"type": "liste", "elements": reserves}]},
         "fiabilite": {"titre": "Indice de fiabilité", "blocs": [{"type": "liste", "elements": score_det}]},
+        "attestation": {"titre": "Certification et déclaration d'indépendance", "blocs": [
+            {"type": "texte", "texte": "Je soussigné certifie que :"}, {"type": "liste", "elements": certif},
+            {"type": "texte", "texte": independance}]},
     }
+    if extraits:
+        bl = [{"type": "texte", "texte": "Chaque donnée reprise ci-dessous a été lue dans une pièce communiquée. L'extrait "
+                                          "reproduit la zone d'où elle provient, surlignée, avec son contexte, pour qu'elle se "
+                                          "contrôle sans rouvrir le dossier."}]
+        for e in extraits:
+            bl.append({"type": "extrait", "titre": f"Extrait {e['n']} — {e['doc']}" + (f", page {e['page']}" if e.get("page") else ""),
+                       "sous_titre": f"Justifie : {', '.join(e['champs'])} — {e['statut']}",
+                       "citation": e.get("citation"), "chemin": e.get("img")})
+        secs["annexe_extraits"] = {"titre": "Annexe — Extraits justificatifs", "blocs": bl}
     if srcs:
-        secs["sources"] = {"titre": "Traçabilité des informations lues", "blocs": [{"type": "tableau",
-            "colonnes": ["Information", "Pièce", "Page", "Citation", "Statut"],
+        secs["sources"] = {"titre": "Annexe — Traçabilité des informations lues", "blocs": [{"type": "tableau",
+            "colonnes": ["Information", "Pièce", "Page", "Citation", "Statut", "Extrait"],
             "lignes": [[k, s.get("doc", ""), str(s.get("page", "")), f"« {s.get('citation', '')} »",
-                        s.get("statut") or ("vérifiée" if s.get("verifiee") else "non vérifiée")] for k, s in srcs.items()],
-            "largeurs": [0.16, 0.2, 0.06, 0.43, 0.15]}]}
+                        s.get("statut") or ("vérifiée" if s.get("verifiee") else "non vérifiée"),
+                        str(n_extrait.get(k, "—"))] for k, s in srcs.items()],
+            "largeurs": [0.13, 0.19, 0.07, 0.38, 0.15, 0.08]}]}
+    comp_bl = [C.tableau_comparables(res["comparables"], n=30, numeros=True)]
+    if cartes.get("comparables"):
+        comp_bl.insert(0, {"type": "image", "chemin": cartes["comparables"], "hauteur_max_mm": 110,
+                           "legende": "Ventes retenues, numérotées comme dans le tableau. Repère rouge : le bien. Fond : Plan IGN."})
+    if res["ecartees"]:
+        comp_bl.append({"type": "tableau", "colonnes": ["Date", "Adresse", "€/m²", "Motif d'exclusion"],
+                        "lignes": [[e["date"], e["adresse"][:45], nombre(e["prix_m2"]), e["motif"]] for e in res["ecartees"][:20]],
+                        "largeurs": [0.12, 0.38, 0.1, 0.4],
+                        "note": f"{len(res['ecartees'])} vente(s) écartée(s) — montrées pour que rien ne disparaisse sans explication."})
+    secs["annexe_comparables"] = {"titre": "Annexe — Ventes de comparaison", "blocs": comp_bl}
     rapport = {"titre": dos.get("titre") or "Rapport d'expertise en valeur vénale",
-               "sous_titre": bien.get("adresse_normalisee") or bien.get("adresse"),
+               "sous_titre": adresse,
                "reference": mission.get("reference"), "date": dt.date.today().strftime("%d/%m/%Y"),
                "valeur": {"libelle": f"{norme['valeurTerme']} au {dv_fr}", "retenue": valeur, "bas": bas, "haut": haut,
                           "prix_m2": round(valeur / bien["surface"]), "mention": norme["expressionValeur"]},
@@ -357,7 +621,7 @@ def main(argv=None):
     with open(os.path.join(a.sortie, "rapport.json"), "w", encoding="utf-8") as f:
         json.dump(rapport, f, ensure_ascii=False, indent=1)
     print(f"Valeur retenue : {euros(valeur)} (fourchette {euros(bas)} – {euros(haut)}), "
-          f"{st['n']} comparables, fiabilité {score}/100 → {a.sortie}/rapport.json")
+          f"{st['n']} comparables, fiabilité {score}/100, {len(extraits)} extrait(s) → {a.sortie}/rapport.json")
 
 
 if __name__ == "__main__":

@@ -78,6 +78,23 @@ def ordonner(rapport, modele):
     return out
 
 
+ROMAINS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI",
+           "XVII", "XVIII", "XIX", "XX"]
+
+
+def numeroter(sections, modele):
+    """Numérotation en chiffres romains (modèle : `numeroter: true`). Les annexes ne sont pas numérotées."""
+    if not modele.get("numeroter"):
+        return sections
+    n = 0
+    for s in sections:
+        if s["id"].startswith("annexe") or s["id"] == "sources" or s["titre"].lower().startswith("annexe"):
+            continue
+        s["titre"] = f"{ROMAINS[n] if n < len(ROMAINS) else n + 1}. {s['titre']}"
+        n += 1
+    return sections
+
+
 def _liste(x):
     if not x:
         return []
@@ -242,7 +259,34 @@ def pdf(rapport, modele, marque, sortie):
         t.setStyle(TableStyle(style))
         return t
 
-    for s in ordonner(rapport, modele):
+    signe = []
+
+    def signature():
+        sig = marque.get("signataire")
+        if signe or not sig or not modele.get("signature", True):
+            return
+        signe.append(True)
+        bloc = [Spacer(1, 8 * mm), P(f"Fait le {rapport.get('date') or dt.date.today().strftime('%d/%m/%Y')}"
+                                     + (f", à {sig['lieu']}" if sig.get("lieu") else ""))]
+        bloc.append(P(f"<b>{sig.get('nom', '')}</b>" + (f"<br/>{sig['titre']}" if sig.get("titre") else "")))
+        if sig.get("image") and os.path.exists(sig["image"]):
+            im = Image(sig["image"])
+            r = min(50 * mm / im.drawWidth, 20 * mm / im.drawHeight)
+            im.drawWidth, im.drawHeight = im.drawWidth * r, im.drawHeight * r
+            bloc.append(im)
+        E.append(KeepTogether(bloc))
+
+    sections = numeroter(ordonner(rapport, modele), modele)
+    if modele.get("sommaire"):
+        E.append(P("Sommaire", "h2"))
+        for s in sections:
+            E.append(P(s["titre"]))
+        E.append(PageBreak())
+    for s in sections:
+        if s["id"].startswith("annexe") or s["id"] == "sources":
+            signature()  # le rapport se signe avant ses annexes
+        if s["id"].startswith("annexe") and modele.get("annexes_nouvelle_page", True):
+            E.append(PageBreak())
         E.append(P(s["titre"], "h2"))
         for b in s["blocs"]:
             ty = b.get("type", "texte")
@@ -264,27 +308,36 @@ def pdf(rapport, modele, marque, sortie):
                 if b.get("note"):
                     E.append(P(b["note"], "petit"))
                 E.append(Spacer(1, 3 * mm))
-            elif ty == "image" and os.path.exists(b.get("chemin", "")):
+            elif ty == "image" and os.path.exists(b.get("chemin") or ""):
                 img = Image(b["chemin"])
-                r = min(1, larg / img.drawWidth)
+                r = min(1, larg / img.drawWidth, (b.get("hauteur_max_mm") or 240) * mm / img.drawHeight)
                 img.drawWidth, img.drawHeight = img.drawWidth * r, img.drawHeight * r
                 E += [img, Spacer(1, 2 * mm)]
                 if b.get("legende"):
                     E.append(P(b["legende"], "petit"))
+                E.append(Spacer(1, 3 * mm))
+            elif ty == "extrait":
+                bloc = [P(f"<b>{b.get('titre', '')}</b>")]
+                if b.get("sous_titre"):
+                    bloc.append(P(b["sous_titre"], "petit"))
+                if b.get("citation"):
+                    bloc.append(P(f"<i>« {b['citation']} »</i>", "petit"))
+                if b.get("chemin") and os.path.exists(b["chemin"]):
+                    img = Image(b["chemin"])
+                    r = min(1, larg / img.drawWidth, (b.get("hauteur_max_mm") or 75) * mm / img.drawHeight)
+                    img.drawWidth, img.drawHeight = img.drawWidth * r, img.drawHeight * r
+                    t = Table([[img]], colWidths=[img.drawWidth + 2])
+                    t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.4, colors.HexColor("#BBBBBB")),
+                                           ("LEFTPADDING", (0, 0), (-1, -1), 1), ("RIGHTPADDING", (0, 0), (-1, -1), 1),
+                                           ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
+                    bloc += [Spacer(1, 1.5 * mm), t]
+                else:
+                    bloc.append(P("Vignette non disponible : la pièce n'a pas pu être lue.", "petit"))
+                E.append(KeepTogether(bloc + [Spacer(1, 5 * mm)]))
             elif ty == "saut":
                 E.append(PageBreak())
 
-    sig = marque.get("signataire")
-    if sig and modele.get("signature", True):
-        bloc = [Spacer(1, 8 * mm), P(f"Fait le {rapport.get('date') or dt.date.today().strftime('%d/%m/%Y')}"
-                                     + (f", à {sig['lieu']}" if sig.get("lieu") else ""))]
-        bloc.append(P(f"<b>{sig.get('nom', '')}</b>" + (f"<br/>{sig['titre']}" if sig.get("titre") else "")))
-        if sig.get("image") and os.path.exists(sig["image"]):
-            im = Image(sig["image"])
-            r = min(50 * mm / im.drawWidth, 20 * mm / im.drawHeight)
-            im.drawWidth, im.drawHeight = im.drawWidth * r, im.drawHeight * r
-            bloc.append(im)
-        E.append(KeepTogether(bloc))
+    signature()
     doc.build(E, canvasmaker=Canvas)
     return sortie
 
@@ -313,7 +366,7 @@ def xlsx(rapport, modele, marque, sortie):
                 r += 1
         r += 1
     used = {"Synthèse"}
-    for s in ordonner(rapport, modele):
+    for s in numeroter(ordonner(rapport, modele), modele):
         tabs = [b for b in s["blocs"] if b.get("type") in ("tableau", "cles")]
         textes = [b for b in s["blocs"] if b.get("type") in ("texte", "liste")]
         if not tabs:

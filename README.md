@@ -4,6 +4,12 @@ Expertise en valeur vénale d'un appartement ou d'une maison, à faire tourner d
 
 L'utilisateur dépose ses pièces : titre, certificat de surface, DPE, diagnostics, bail, PV d'assemblée générale. Le skill relève ce qui y est écrit, avec la page et la citation de chaque information. Il pose ensuite les questions qui manquent et cherche les ventes comparables dans DVF (DGFiP). Le calcul applique le barème de plus-values et moins-values, puis les décotes saisies par l'expert, la capitalisation si le bien est loué et le barème de l'article 669 du CGI en cas de démembrement. Il en sort un rapport PDF ou Excel sur la trame du cabinet.
 
+Le rapport suit la trame d'une expertise complète : synthèse, mission, pièces communiquées, désignation, situation et environnement (plan, urbanisme, risques), situation locative, marché local, méthodes, ajustements et décotes, synthèse pondérée des méthodes, appréciation, conclusion, réserves, certification. En annexe : les extraits justificatifs, la traçabilité des informations lues et les ventes de comparaison avec leur carte.
+
+Chaque information lue dans une pièce est montrée en annexe sous forme de vignette : la zone de la page d'où elle vient, surlignée, avec le nom de la pièce et la page. Dans un PDF qui a une couche texte, la citation est retrouvée sur la page ; c'est la page retrouvée qui fait foi. Pour une photo ou un scan, le lecteur indique la zone et la vignette l'encadre.
+
+Les cartes sont dessinées sur le Plan IGN de la Géoplateforme, l'urbanisme vient du Géoportail de l'urbanisme et les risques de Géorisques. Ces trois services publics s'interrogent sans inscription ni clé.
+
 Le modèle de langage ne donne jamais de valeur. Les nombres sortent de `scripts/expertise.py`, et le même dossier donne toujours la même valeur.
 
 ## Ce qui est dans le dossier
@@ -12,7 +18,7 @@ Le modèle de langage ne donne jamais de valeur. Les nombres sortent de `scripts
 |---|---|
 | `SKILL.md` | le déroulé que suit l'assistant |
 | `bareme/bareme.yaml` | coefficients par critère (état, étage, ascenseur, vue, vis-à-vis, rue ou cour, DPE national et régional), annexes pondérées, forfaits, taux de capitalisation |
-| `bareme/decotes.yaml` | curseurs de l'expert (bruit, luminosité, plan, standing, copropriété, risques), plafonds par famille, non-cumul, poids des méthodes |
+| `bareme/decotes.yaml` | curseurs de l'expert (bruit, luminosité, plan, standing, copropriété, risques), plafonds par famille, non-cumul, poids des méthodes par profil (libre, loué au marché, sous le marché) |
 | `bareme/demembrement.yaml` | barème fiscal de l'usufruit (CGI art. 669) |
 | `bareme/normes.yaml` | définitions, mentions de conformité et réserves selon le référentiel (Charte de l'expertise, RICS, TEGoVA, USPAP) |
 | `modeles/` | trame du rapport et identité du cabinet |
@@ -30,6 +36,10 @@ vue:
 ```
 
 Un coefficient sorti de sa plage est refusé s'il n'est pas justifié par écrit. Une décote non nulle aussi. Pour adapter le barème à votre cabinet, écrivez `bareme/mon-bareme.yaml` avec les seuls critères qui changent : il est fusionné par-dessus le barème livré.
+
+## La pondération des méthodes
+
+La comparaison directe est la méthode principale. La capitalisation du revenu est calculée dès qu'un loyer est connu. Pour une maison, la méthode sol + construction l'est aussi quand l'expert donne le prix du terrain, le coût de construction et la vétusté. Les poids dépendent de l'occupation (`bareme/decotes.yaml`) : un bien libre s'évalue par la comparaison seule, parce que capitaliser un loyer qu'il ne perçoit pas donnerait une valeur occupée. Un bien loué mêle les deux méthodes, et le revenu pèse davantage quand le loyer est sous le marché. Une méthode à 0 % reste au rapport comme contrôle, avec son écart à la comparaison. L'expert peut imposer ses propres poids (`"ponderation": {"comparaison": 3, "capitalisation": 1, "justification": "…"}`), avec une phrase qui les justifie. Pour un appartement, un contrôle par la pièce principale donne une seconde lecture, qui n'entre pas dans la valeur.
 
 ## Reproduire votre rapport
 
