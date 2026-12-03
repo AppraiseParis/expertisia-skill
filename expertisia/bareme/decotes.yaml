@@ -40,16 +40,3 @@ non_cumul:
   principe: Ne recompte jamais ce qui est déjà reflété par le choix des comparables ou par le barème.
   source: Référentiel Expertisia (non-cumul dégressif des ajustements corrélés)
 
-ponderation:
-  # Poids des méthodes. La Charte ne fixe ni poids ni nombre de méthodes : la comparaison est la
-  # référence (III-2.1). Capitaliser un bien libre sur un loyer théorique ne donne qu'une valeur
-  # occupée : la capitalisation y reste un contrôle, sans poids.
-  libre:                {comparaison: 1.00, capitalisation: 0.00}
-  loue_marche:          {comparaison: 0.60, capitalisation: 0.40}
-  loue_sous_marche:     {comparaison: 0.50, capitalisation: 0.50}   # loyer < 90 % du marché
-  loue_tres_sous_marche: {comparaison: 0.40, capitalisation: 0.60}  # loyer < 75 % du marché
-  seuil_sous_marche: 0.90
-  seuil_tres_sous_marche: 0.75
-  divergence: 0.20
-  charges_non_recuperables: 0.15
-  source: "Calibrage Expertisia ; Charte de l'expertise (6ᵉ éd.) III-2.1 et III-2.1.5"
