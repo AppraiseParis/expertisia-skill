@@ -1,0 +1,36 @@
+{
+  "titre": "Rapport d'expertise en valeur vénale",
+  "mission": {
+    "reference": "EX-2026-002",
+    "mandant": "Étude notariale (exemple)",
+    "finalite": "succession",
+    "date_valeur": "2026-10-15",
+    "norme": "charte_fr",
+    "visite": "complete",
+    "date_visite": "2026-10-09"
+  },
+  "bien": {
+    "adresse": "24 rue Saint-Maur, 75011 Paris",
+    "type": "immeuble",
+    "surface": 640,
+    "annee_construction": "1890",
+    "etat": "bon"
+  },
+  "immeuble": {
+    "lots": 8,
+    "loyers_en_place": 142000,
+    "loyers_vacants": 18000,
+    "vacance_impayes": 3,
+    "charges_non_recuperables": 21000,
+    "taux_capitalisation": 4.75,
+    "travaux": 60000,
+    "prix_bloc_m2": 4500,
+    "decoupe": {"prix_lot_m2": 6300, "part_occupee": 60, "decote_occupation": 15, "frais": 20}
+  },
+  "dcf": {"mode": "recoupement", "duree": 10, "taux_actualisation": 6.5, "taux_sortie": 5.25,
+          "croissance": 1.5, "frais_cession": 2, "provision_travaux": 2},
+  "droit": {"type": "pleine_propriete"},
+  "sources": {
+    "immeuble.loyers_en_place": {"doc": "etat-locatif.pdf", "page": 1, "citation": "Total des loyers annuels hors charges : 142 000 €"}
+  }
+}

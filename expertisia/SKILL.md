@@ -26,7 +26,7 @@ les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mette
 |---|---|---|---|
 | Appartement | comparaison directe (DVF) | capitalisation (20 % si libre, davantage si loué), actualisation des flux sans poids, contrôle par la pièce principale | couvert |
 | Maison | comparaison directe (DVF) | capitalisation, sol + construction, actualisation des flux sans poids | couvert |
-| Immeuble de rapport (en bloc) | capitalisation du revenu net de l'état locatif | valeur de découpe, actualisation des flux | à venir (lot 2) |
+| Immeuble de rapport (en bloc) | capitalisation du revenu net de l'état locatif (ou actualisation des flux, au choix de l'expert) | comparaison d'immeubles entiers, contrôle par la découpe, actualisation des flux | couvert |
 | Terrain à bâtir | comparaison des terrains (DVF) | compte à rebours promoteur | à venir (lot 3) |
 | Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative | droit au bail, actualisation des flux | à venir (lot 4) |
 | Bureaux | capitalisation du loyer | comparaison, actualisation des flux | à venir (lot 5) |
@@ -101,9 +101,20 @@ provision pour travaux, et s'il y a lieu l'échéance du bail et la vacance à l
 (`"dcf": {"mode": "recoupement", "duree": 10, "taux_actualisation": 6.5, "taux_sortie": 5.25,
 "croissance": 1.5, "frais_cession": 2, "provision_travaux": 2, "echeance_annees": 2,
 "vacance_relocation_mois": 3}`, en pour cent). Pour un logement elle reste un recoupement sans
-poids ; elle pourra être méthode principale pour les biens de rapport des lots suivants.
+poids ; pour un immeuble de rapport, l'expert peut en faire la méthode principale
+(`"mode": "principal"`).
 Ne proposez aucun de ces taux : rappelez seulement les repères (taux de capitalisation constaté
 plus croissance attendue, ou taux sans risque plus prime de risque).
+
+Pour un **immeuble de rapport en bloc**, demandez à l'expert, d'après l'état locatif et ses
+références : loyers en place (€/an hors charges), loyer de marché des lots vacants, vacance et
+impayés (%), charges non récupérables (€/an), taux de capitalisation des ventes d'immeubles
+entiers, travaux éventuels. En recoupement, s'il les a : prix au m² d'immeubles entiers vendus,
+et pour la découpe le prix de revente au m² des lots, la part occupée, la décote des lots occupés
+et les frais, délais et marge de l'opérateur. Le tout va dans `"immeuble": {…}` (modèle :
+`exemples/dossier-immeuble.json`). Les loyers et charges se lisent dans les pièces ; le taux et
+les prix viennent de l'expert, jamais de vous. Un bail à construction se déclare dans
+`"droit": {"type": "bail_construction", "duree_restante": …, "redevance": …}`.
 
 Les poids des méthodes suivent l'occupation (`bareme/ponderation.yaml` : 80/20 pour un bien libre,
 plage admise jusqu'à 90/10) ; l'expert peut les changer

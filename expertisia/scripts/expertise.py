@@ -33,6 +33,8 @@ from immo_commun import marche as M  # noqa: E402
 from immo_commun import donnees as DP  # noqa: E402
 from immo_commun import types_bien as TB  # noqa: E402
 import dcf as DCF  # noqa: E402
+import moteurs as MOT  # noqa: E402
+from moteurs import immeuble as M_IMMEUBLE  # noqa: E402
 from immo_commun import selection as S  # noqa: E402
 from immo_commun.rapport import euros, nombre, pct  # noqa: E402
 
@@ -166,10 +168,207 @@ def fiabilite(res, mission, sources):
     return min(100, pts), det
 
 
-TYPES = ("appartement", "maison")  # types dont le moteur est porté ; s'étend lot par lot
+# Moteurs propres aux biens qui ne s'évaluent pas comme un logement (un lot de portage chacun).
+MOTEURS = {"immeuble": M_IMMEUBLE}
+TYPES = ("appartement", "maison") + tuple(MOTEURS)  # types dont le moteur est porté ; s'étend lot par lot
 # Types où l'actualisation des flux peut être méthode principale (biens de rapport, lots suivants).
 # Pour un logement, le DCF n'est qu'un recoupement sans poids.
-TYPES_DCF_PRINCIPAL = ()
+TYPES_DCF_PRINCIPAL = ("immeuble",)
+
+
+def _pieces_et_extraits(a, dos, srcs):
+    base_dos = os.path.dirname(os.path.abspath(a.dossier))
+    rep_pieces = os.path.join(base_dos, dos.get("pieces", "pieces"))
+    extraits = []
+    if srcs and not a.sans_extraits:
+        try:
+            from immo_commun import extraits as X
+            extraits = X.produire(srcs, rep_pieces, os.path.join(a.sortie, "extraits"))
+        except ImportError:
+            print("[extraits] pypdfium2 ou Pillow manquant : pip install -r requirements.txt", file=sys.stderr)
+    n_extrait = {}
+    for e in extraits:
+        for c in e["champs"]:
+            n_extrait[c] = e["n"]
+            if e["etat"] == "exact":
+                s_ = srcs[c]
+                if e.get("page") and s_.get("page") != e["page"]:
+                    s_["statut"] = f"vérifiée (page corrigée, annoncée p. {s_.get('page')})"
+                    s_["page"] = e["page"]
+                s_["verifiee"] = True
+    recues = sorted({s.get("doc") for s in srcs.values() if s.get("doc")}
+                    | set(dos.get("pieces_recues") or [])
+                    | ({f for f in os.listdir(rep_pieces) if not f.startswith(".")} if os.path.isdir(rep_pieces) else set()))
+    return extraits, n_extrait, recues
+
+
+def _annexes_tracabilite(secs, extraits, srcs, n_extrait):
+    if extraits:
+        bl = [{"type": "texte", "texte": "Chaque donnée reprise ci-dessous a été lue dans une pièce communiquée. L'extrait "
+                                          "reproduit la zone d'où elle provient, surlignée, avec son contexte, pour qu'elle se "
+                                          "contrôle sans rouvrir le dossier."}]
+        for e in extraits:
+            bl.append({"type": "extrait", "titre": f"Extrait {e['n']} — {e['doc']}" + (f", page {e['page']}" if e.get("page") else ""),
+                       "sous_titre": f"Justifie : {', '.join(e['champs'])} — {e['statut']}",
+                       "citation": e.get("citation"), "chemin": e.get("img")})
+        secs["annexe_extraits"] = {"titre": "Annexe — Extraits justificatifs", "blocs": bl}
+    if srcs:
+        secs["sources"] = {"titre": "Annexe — Traçabilité des informations lues", "blocs": [{"type": "tableau",
+            "colonnes": ["Information", "Pièce", "Page", "Citation", "Statut", "Extrait"],
+            "lignes": [[k, s.get("doc", ""), str(s.get("page", "")), f"« {s.get('citation', '')} »",
+                        s.get("statut") or ("vérifiée" if s.get("verifiee") else "non vérifiée"),
+                        str(n_extrait.get(k, "—"))] for k, s in srcs.items()],
+            "largeurs": [0.13, 0.19, 0.07, 0.38, 0.15, 0.08]}]}
+
+
+CERTIF = ["Les faits exposés dans le présent rapport sont exacts à ma connaissance.",
+          "Les analyses et conclusions n'engagent que l'expert soussigné et sont impartiales.",
+          "L'expert n'a aucun intérêt dans le bien objet du présent rapport."]
+INDEPENDANCE = ("L'évaluateur déclare avoir conduit la présente mission en toute indépendance et objectivité. Il atteste "
+                "n'avoir aucun intérêt, présent ou futur, dans le bien évalué, ni de lien avec les parties susceptible "
+                "d'affecter son impartialité. Sa rémunération n'est pas liée au résultat de l'évaluation.")
+
+
+def _mission_paires(mission, norme, dv_fr, bien, dos):
+    return [x for x in [
+        ["Mandant", mission.get("mandant")], ["Finalité", mission.get("finalite")],
+        ["Référentiel", norme["organisme"]], ["Visite", {"complete": "Visite intérieure complète", "exterieure": "Visite extérieure",
+                                                         "partielle": "Visite partielle",
+                                                         "sans": "Sans visite (sur pièces)"}.get(mission.get("visite"), "—")],
+        ["Date de visite", mission.get("date_visite")], ["Date de valeur", dv_fr],
+        ["Type de bien", TB.CATALOGUE.get(bien["type"], bien["type"])
+         + (" (requalifié : " + " ; ".join(f"{h.get('de')} → {h.get('vers')}" + (f" le {h['date']}" if h.get("date") else "")
+                                           for h in dos["type_historique"]) + ")" if dos.get("type_historique") else "")]] if x[1]]
+
+
+def _reserves_communes(norme, mission, dos, manquantes, srcs):
+    reserves = [r for r in norme["responsabilite"]
+                if not (mission.get("visite") == "complete" and r.startswith("En l'absence de visite"))]
+    if manquantes:
+        reserves.insert(0, "Les pièces suivantes n'ont pas été communiquées et n'ont donc pu être vérifiées : "
+                        + ", ".join(manquantes) + ". La valeur est établie sous réserve de leur contenu.")
+    if mission.get("visite") != "complete":
+        reserves.append("Le bien n'a pas fait l'objet d'une visite intérieure complète : la valeur est donnée sous réserve de son état réel.")
+    if dos.get("type_historique"):
+        der = dos["type_historique"][-1]
+        reserves.append(f"Le type de bien a été requalifié en cours de mission ({der.get('de')} → {der.get('vers')}"
+                        + (f", {der['motif']}" if der.get("motif") else "") + ") : les questions propres au nouveau type ont été reprises.")
+    nv = [k for k, s in srcs.items() if not s.get("verifiee")]
+    if nv:
+        reserves.append(f"{len(nv)} information(s) lue(s) dans les pièces n'ont pas pu être rapprochées mot pour mot de leur source "
+                        f"({', '.join(nv)}) : elles sont signalées « non vérifiées » en annexe.")
+    return reserves
+
+
+def evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb):
+    """Biens évalués par un moteur propre (immeuble, terrain, murs…) : même trame de rapport, autres méthodes."""
+    try:
+        r = MOTEURS[bien["type"]].calculer(dos, bien, {"pub": pub, "fiscale": fiscale})
+    except (MOT.Manque, DCF.HypotheseManquante) as e:
+        sys.exit(f"Calcul arrêté : {e}.")
+    droit = dos.get("droit") or {}
+    if droit.get("type") == "bail_construction":
+        r_droit, droit_txt = 1.0, None
+    else:
+        try:
+            r_droit, droit_txt = ratio_droit(droit, demb)
+        except ValueError as e:
+            sys.exit(f"Droit évalué : {e}.")
+    v_pp = r["valeur"]
+    valeur, bas, haut = round(v_pp * r_droit), round(r["bas"] * r_droit), round(r["haut"] * r_droit)
+    srcs = dos.get("sources") or {}
+    extraits, n_extrait, recues = _pieces_et_extraits(a, dos, srcs)
+    manquantes = list(dos.get("pieces_manquantes") or [])
+    reserves = _reserves_communes(norme, mission, dos, manquantes, srcs) + r["reserves"]
+    if r["flux"] and r["flux"]["alerte_horizon"]:
+        reserves.append(r["flux"]["alerte_horizon"])
+    if droit_txt:
+        reserves.append(droit_txt + ("." if fiscale else ". Barème fiscal retenu à défaut d'approche économique ; pour une finalité non fiscale, le marché peut s'en écarter."))
+    lib_type = TB.CATALOGUE[bien["type"]]
+    adresse = bien.get("adresse_normalisee") or bien.get("adresse", "")
+    desig = [["Adresse", adresse], ["Nature", lib_type]] + r["designation"]
+    for k, lib in (("cadastre", "Références cadastrales"), ("annee_construction", "Année de construction"), ("etat", "État"),
+                   ("dpe", "DPE"), ("diagnostics", "Diagnostics techniques"), ("servitudes", "Servitudes"),
+                   ("procedures", "Procédures en cours")):
+        if bien.get(k):
+            desig.append([lib, str(bien[k])])
+    principale = r["methodes"][0]
+    blocs_meth = []
+    for titre, lignes in r["detail"]:
+        if lignes:
+            blocs_meth += [{"type": "texte", "texte": f"<b>{titre}.</b>"}, {"type": "liste", "elements": lignes}]
+    f_ = r["flux"]
+    if f_:
+        blocs_meth.append({"type": "tableau", "colonnes": ["Année", "Revenu brut", "Revenu net", "Valeur actualisée"],
+                           "lignes": [[str(x["annee"]), euros(round(x["revenu_brut"])), euros(round(x["revenu_net"])),
+                                       euros(round(x["actualise"]))] for x in f_["annuel"]]
+                                     + [["Revente", "", euros(round(f_["revente"])), euros(round(f_["revente_actualisee"]))]],
+                           "largeurs": [0.16, 0.28, 0.28, 0.28]})
+    lignes_pond = [[m["nom"], euros(m["valeur"]), pct(m["poids"], 0, False),
+                    euros(round(m["valeur"] * m["poids"])) if m["poids"] else "—",
+                    "méthode principale" if m["poids"] else
+                    f"contrôle sans poids ; écart {pct((m['valeur'] - principale['valeur']) / principale['valeur'], 1)} avec la méthode principale"]
+                   for m in r["methodes"]]
+    pond_blocs = [{"type": "texte", "texte": f"Profil : {r['profil']}."},
+                  {"type": "tableau", "colonnes": ["Méthode", "Valeur", "Poids", "Contribution", "Rôle"], "lignes": lignes_pond,
+                   "largeurs": [0.26, 0.15, 0.09, 0.15, 0.35]}]
+    if r_droit != 1:
+        pond_blocs.append({"type": "cles", "paires": [["Valeur en pleine propriété", euros(v_pp)],
+                                                      ["Ratio du droit évalué", pct(r_droit, 0, False)], ["Valeur du droit", euros(valeur)]]})
+    ap_ = dos.get("appreciation") or {}
+    secs = {
+        "synthese": {"titre": "Synthèse", "blocs": [{"type": "cles", "paires": [
+            ["Bien", f"{lib_type}, {adresse}"], [norme["valeurTerme"], euros(valeur)], ["Fourchette", f"{euros(bas)} à {euros(haut)}"],
+            ["Méthode", principale["nom"].lower()], ["Date de valeur", dv_fr], ["Indice de fiabilité", f"{r['fiabilite']}/100"]]}]},
+        "mission": {"titre": "Mission", "blocs": [{"type": "cles", "paires": _mission_paires(mission, norme, dv_fr, bien, dos)},
+                                                  {"type": "texte", "texte": f"<b>{norme['valeurTerme']}</b> — {norme['valeurDef']}"}]},
+        "pieces": {"titre": "Pièces communiquées", "blocs": (
+            [{"type": "liste", "elements": recues}] if recues else [{"type": "texte", "texte": "Aucune pièce justificative."}])
+            + ([{"type": "texte", "texte": "<b>Non communiquées :</b> " + ", ".join(manquantes) + "."}] if manquantes else [])},
+        "designation": {"titre": "Désignation et description du bien", "blocs": [{"type": "cles", "paires": desig}]},
+        "situation_locative": {"titre": "Situation locative et charges", "blocs": [{"type": "cles", "paires": r["situation_locative"]}]},
+        "methodologie": {"titre": "Méthodes d'évaluation", "blocs": blocs_meth},
+        "ponderation": {"titre": "Synthèse des méthodes", "blocs": pond_blocs},
+        "appreciation": {"titre": "Appréciation générale", "blocs": [
+            {"type": "texte", "texte": "<b>Éléments de plus-value</b>"},
+            {"type": "liste", "elements": ap_["atouts"]} if ap_.get("atouts") else {"type": "texte", "texte": "Aucun atout marquant relevé."},
+            {"type": "texte", "texte": "<b>Éléments de moins-value</b>"},
+            {"type": "liste", "elements": ap_["faiblesses"]} if ap_.get("faiblesses") else {"type": "texte", "texte": "Aucune faiblesse marquante relevée."}]},
+        "conclusion": {"titre": "Conclusion", "blocs": [{"type": "texte", "texte":
+            f"Au {dv_fr}, nous estimons la {norme['valeurTerme'].lower()} du bien à <b>{euros(valeur)}</b>, "
+            f"dans une fourchette de {euros(bas)} à {euros(haut)}. {norme['expressionValeur']}"},
+            {"type": "texte", "texte": norme["conformite"]}]},
+        "reserves": {"titre": norme["hypothesesLabel"], "blocs": [{"type": "liste", "elements": reserves}]},
+        "fiabilite": {"titre": "Indice de fiabilité", "blocs": [{"type": "liste", "elements": r["fiabilite_detail"]}]},
+        "attestation": {"titre": "Certification et déclaration d'indépendance", "blocs": [
+            {"type": "texte", "texte": "Je soussigné certifie que :"}, {"type": "liste", "elements": CERTIF},
+            {"type": "texte", "texte": dos.get("independance") or INDEPENDANCE}]},
+    }
+    _annexes_tracabilite(secs, extraits, srcs, n_extrait)
+    try:
+        note = M.charger(M.chemin(a.dossier, a.sortie, dos.get("marche")))
+    except ValueError as e:
+        sys.exit(f"Étude de marché refusée : {e}")
+    if note:
+        secs["analyse_marche"] = M.rubrique(note, "expertisia")
+    if pub:
+        secs["donnees_publiques"] = DP.rubrique(pub)
+    resultat = {"valeur_retenue": valeur, "fourchette": [bas, haut], "valeur_pleine_propriete": v_pp, "type": bien["type"],
+                "methodes": r["methodes"], "profil": r["profil"], "dcf": f_, "ratio_droit": r_droit,
+                "fiabilite": r["fiabilite"], "fiabilite_detail": r["fiabilite_detail"], "extraits": extraits,
+                "donnees_publiques": pub, "chiffres": r["chiffres"]}
+    with open(os.path.join(a.sortie, "resultat.json"), "w", encoding="utf-8") as f:
+        json.dump(resultat, f, ensure_ascii=False, indent=1)
+    surf = float(bien.get("surface") or 0)
+    rapport = {"titre": dos.get("titre") or "Rapport d'expertise en valeur vénale", "sous_titre": adresse,
+               "reference": mission.get("reference"), "date": dt.date.today().strftime("%d/%m/%Y"),
+               "valeur": {"libelle": f"{norme['valeurTerme']} au {dv_fr}", "retenue": valeur, "bas": bas, "haut": haut,
+                          "prix_m2": round(valeur / surf) if surf else None, "mention": norme["expressionValeur"]},
+               "sections": secs}
+    with open(os.path.join(a.sortie, "rapport.json"), "w", encoding="utf-8") as f:
+        json.dump(rapport, f, ensure_ascii=False, indent=1)
+    print(f"Valeur retenue : {euros(valeur)} (fourchette {euros(bas)} – {euros(haut)}), {principale['nom'].lower()}, "
+          f"fiabilité {r['fiabilite']}/100 → {a.sortie}/rapport.json")
 
 
 def main(argv=None):
@@ -224,6 +423,8 @@ def main(argv=None):
         # préremplissage : le DPE publié à l'adresse sert, avec sa source ; une pièce fournie l'emporte toujours
         bien["dpe"] = d_pub["valeur"]
         bien["dpe_source"] = f"base des DPE de l'ADEME, n° {d_pub['detail'].get('numero')} du {d_pub['detail'].get('date')}"
+    if bien["type"] in MOTEURS:
+        return evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb)
     # Choix des comparables : filtres + score de similarité (barème `selection`), puis le choix de
     # l'expert (dossier `comparables_choix`). Une exclusion sans motif est refusée.
     choix = dos.get("comparables_choix") or {}
