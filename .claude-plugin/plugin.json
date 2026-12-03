@@ -1,0 +1,15 @@
+{
+  "name": "expertisia",
+  "version": "1.0.0",
+  "description": "Expertise en valeur vénale en France, onze types de biens, pour experts, notaires et fiscalistes.",
+  "author": {
+    "name": "Anthony Aouate",
+    "url": "https://www.appraiseparis.com"
+  },
+  "homepage": "https://github.com/AppraiseParis/expertisia-skill",
+  "repository": "https://github.com/AppraiseParis/expertisia-skill",
+  "license": "AGPL-3.0-only",
+  "skills": [
+    "./expertisia"
+  ]
+}

@@ -1,0 +1,16 @@
+name: Release
+# Une étiquette vX.Y.Z publie une release avec le zip du skill, à importer dans Claude ou ChatGPT.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash outils/empaqueter.sh
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/expertisia.zip --title "expertisia $GITHUB_REF_NAME" --notes "Zip du skill expertisia, à importer dans Claude (Réglages, Capacités, Skills) ou ChatGPT."
