@@ -575,6 +575,13 @@ class TestSourcesMarche(unittest.TestCase):
         pri = [s["priorite"] for s in M.filtrer(liste, "renta", "appartement", "75111")]
         self.assertEqual(pri, sorted(pri))
         self.assertIn("Sources à consulter d'abord", M.consigne("avm", "Paris 11e", {"type": "appartement", "code_commune": "75111"}))
+        lyon = [s["nom"] for s in M.filtrer(liste, "avm", "appartement", "69383")]
+        self.assertTrue(any("notaires de Lyon" in n for n in lyon) and not any("Gironde" in n for n in lyon))
+        bdx = [s["nom"] for s in M.filtrer(liste, "expertisia", "bureaux", "33063")]
+        self.assertTrue(any("OIEB" in n for n in bdx))
+        self.assertFalse(any("OIEB" in s["nom"] for s in M.filtrer(liste, "avm", "appartement", "33063")))
+        terrain = [s["nom"] for s in M.filtrer(liste, "expertisia", "terrain", "44109")]
+        self.assertTrue(any("EPTB" in n for n in terrain) and any("Sitadel" in n for n in terrain))
 
     def test_mes_sources_et_erreurs(self):
         from immo_commun import marche as M
