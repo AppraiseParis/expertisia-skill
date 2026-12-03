@@ -92,7 +92,10 @@ copropriété, risques…) : l'expert répond par une valeur et une phrase de ju
 Si le bien est loué : loyer annuel hors charges, et loyer de marché au m² **selon l'expert**
 (sans lui, la capitalisation n'est pas calculée). Si le bien est libre, demandez à l'expert
 un loyer de marché au m² ; s'il n'en donne pas, le script prend le loyer de référence de
-l'encadrement, puis le loyer d'annonce de la DHUP. Ne proposez jamais de loyer vous-même. Si les droits sont démembrés : nature et âge
+l'encadrement, puis le loyer d'annonce de la DHUP. Sans aucun loyer, le script s'arrête : un bien
+libre s'évalue par deux méthodes. Redemandez le loyer à l'expert ; s'il veut la comparaison seule,
+écrivez `"methode_unique": {"justification": "…"}` avec sa phrase, reprise en réserve.
+Ne proposez jamais de loyer vous-même. Si les droits sont démembrés : nature et âge
 de l'usufruitier ou durée de l'usufruit temporaire.
 
 Pour une maison, proposez la méthode sol + construction en contrôle : prix du terrain au m²,
