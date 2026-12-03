@@ -30,8 +30,8 @@ les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mette
 | Terrain à bâtir | comparaison des terrains à bâtir (DVF) ; compte à rebours promoteur dès qu'une surface de plancher est saisie | l'autre méthode, sans poids | couvert |
 | Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative de renouvellement (surfaces pondérées, six cas selon le bail) | comparaison de murs, taux d'effort, actualisation des flux ; droit au bail et indemnité d'éviction chiffrés à part | couvert |
 | Bureaux | capitalisation du loyer de marché, corrigée du surloyer ou sous-loyer jusqu'à l'échéance | comparaison, actualisation des flux | couvert |
-| Hôtel (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
-| EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
+| Hôtel (murs) | capitalisation du loyer de la méthode hôtelière (chiffre d'affaires hébergement × taux d'effort, recettes annexes) | résultat brut d'exploitation, prix par chambre, actualisation des flux | couvert |
+| EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer normatif (chiffre d'affaires × taux d'effort de la branche) | résultat brut d'exploitation, prix par unité, actualisation des flux | couvert |
 | Bien d'exception | comparaison élargie | sol + construction | à venir (lot 7) |
 | Bien rural | somme des composantes (terres, vignes, forêt, bâti) | capitalisation des fermages | à venir (lot 8) |
 | Viager | valeur occupée, espérance de vie | bouquet et rente | à venir (lot 9) |
@@ -146,6 +146,17 @@ droits et frais en %), et l'occupation. Pour des locaux libres : vacance et fran
 mois. Pour des locaux occupés, d'après le bail : loyer en place, durée restante, indexation (ILAT),
 franchise restant à courir. En recoupement : prix de vente au m² de bureaux comparables. Le tout va
 dans `"bureaux": {…}` (modèle : `exemples/dossier-bureaux.json`).
+
+Pour les **murs d'un hôtel** (`"hotel": {…}`), demandez à l'expert : nombre de chambres, prix moyen
+réel par nuitée, taux d'occupation, commissions des distributeurs, taux d'effort sur l'hébergement,
+recettes annexes et leur taux d'effort, charges du bailleur, taux de capitalisation, occupation (et,
+si les murs sont loués : loyer, durée restante). En recoupement : résultat brut d'exploitation, prix
+par chambre. Pour un **EHPAD, une clinique ou une résidence gérée** (`"exploitation": {…}`, format
+ehpad, clinique, residence_etudiante, residence_services ou autre) : nombre d'unités, chiffre
+d'affaires des comptes (sinon prix unitaire, période et occupation), taux d'effort de la branche,
+charges, taux, occupation ; en recoupement le résultat brut d'exploitation et le prix par unité.
+Les comptes se lisent dans les pièces ; taux d'effort et taux de capitalisation viennent de l'expert.
+Modèles : `exemples/dossier-hotel.json`, `exemples/dossier-exploitation.json`.
 
 Les poids des méthodes suivent l'occupation (`bareme/ponderation.yaml` : 80/20 pour un bien libre,
 plage admise jusqu'à 90/10) ; l'expert peut les changer

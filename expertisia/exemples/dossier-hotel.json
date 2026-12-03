@@ -1,0 +1,37 @@
+{
+  "titre": "Rapport d'expertise en valeur vénale",
+  "mission": {
+    "reference": "EX-2026-006",
+    "mandant": "Propriétaire des murs (exemple)",
+    "finalite": "vente",
+    "date_valeur": "2026-11-30",
+    "norme": "charte_fr",
+    "visite": "complete",
+    "date_visite": "2026-11-18"
+  },
+  "bien": {
+    "adresse": "7 rue de Malte, 75011 Paris",
+    "type": "hotel",
+    "surface": 1450
+  },
+  "hotel": {
+    "chambres": 48,
+    "prix_moyen": 165,
+    "occupation_pct": 78,
+    "commissions": 15,
+    "effort": 24,
+    "recettes_annexes": 250000,
+    "effort_annexes": 8,
+    "charges": 30000,
+    "taux": 5.75,
+    "occupation": "occupe",
+    "loyer": 430000,
+    "annees": 6,
+    "rbe": 900000,
+    "prix_chambre": 160000
+  },
+  "droit": {"type": "pleine_propriete"},
+  "sources": {
+    "hotel.loyer": {"doc": "bail-hotel.pdf", "page": 5, "citation": "loyer annuel de base de 430 000 € hors taxes"}
+  }
+}

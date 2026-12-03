@@ -50,8 +50,8 @@ Un coefficient sorti de sa plage est refusé s'il n'est pas justifié par écrit
 | Terrain à bâtir | comparaison des terrains à bâtir (DVF) ; compte à rebours promoteur dès qu'une surface de plancher est saisie | l'autre méthode, sans poids | couvert |
 | Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative de renouvellement (surfaces pondérées, six cas selon le bail) | comparaison de murs, taux d'effort, actualisation des flux ; droit au bail et indemnité d'éviction chiffrés à part | couvert |
 | Bureaux | capitalisation du loyer de marché, corrigée du surloyer ou sous-loyer jusqu'à l'échéance | comparaison, actualisation des flux | couvert |
-| Hôtel (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
-| EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
+| Hôtel (murs) | capitalisation du loyer de la méthode hôtelière (chiffre d'affaires hébergement × taux d'effort, recettes annexes) | résultat brut d'exploitation, prix par chambre, actualisation des flux | couvert |
+| EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer normatif (chiffre d'affaires × taux d'effort de la branche) | résultat brut d'exploitation, prix par unité, actualisation des flux | couvert |
 | Bien d'exception | comparaison élargie | sol + construction | à venir (lot 7) |
 | Bien rural | somme des composantes (terres, vignes, forêt, bâti) | capitalisation des fermages | à venir (lot 8) |
 | Viager | valeur occupée, espérance de vie | bouquet et rente | à venir (lot 9) |
@@ -81,6 +81,10 @@ Trois recoupements restent sans poids : le prix de murs comparables, le taux d'e
 ## Bureaux
 
 Les bureaux ne relèvent pas du plafonnement : on capitalise le loyer de marché (`scripts/moteurs/bureaux.py`), places de stationnement comprises. Pour des locaux occupés, on corrige ensuite de l'écart entre le loyer en place et ce loyer jusqu'à l'échéance. Cet écart, surloyer ou sous-loyer, est indexé et actualisé, et la franchise restant à courir est déduite. Pour des locaux libres, on déduit la vacance et la franchise à consentir. La valeur est donnée hors droits. Un taux « acte en main » se ramène hors droits avec les droits et frais que l'expert saisit. La comparaison avec des ventes de bureaux et l'actualisation des flux servent de recoupement. Parité vérifiée à l'euro près avec l'application sur cinq dossiers.
+
+## Hôtels et établissements en exploitation
+
+Les murs d'un hôtel, d'un EHPAD, d'une clinique ou d'une résidence gérée sont des locaux monovalents : leur loyer n'est pas plafonné (C. com. R.145-10) et se déduit de l'exploitation (`scripts/moteurs/exploitation.py`). Pour un hôtel, on applique la méthode hôtelière : le chiffre d'affaires hébergement théorique (chambres × 365 nuits × occupation × prix moyen, commissions déduites) est multiplié par le taux d'effort, puis on ajoute les recettes annexes multipliées par leur propre taux. Pour un établissement, le chiffre d'affaires des comptes, ou à défaut un chiffre théorique, est multiplié par le taux d'effort de la branche. Ce loyer normatif, net des charges du bailleur, est capitalisé hors droits. Un loyer en place différent rejoint ce niveau au renouvellement : l'écart est actualisé jusqu'à l'échéance. Le résultat brut d'exploitation, le prix par chambre ou par unité et l'actualisation des flux servent de recoupement. Parité vérifiée à l'euro près avec l'application sur cinq dossiers.
 
 ## La pondération des méthodes
 
