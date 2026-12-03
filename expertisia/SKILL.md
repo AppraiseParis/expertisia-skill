@@ -1,6 +1,6 @@
 ---
 name: expertisia
-description: Expertise en valeur vénale d'un appartement ou d'une maison en France, pour notaires, fiscalistes et experts. Lit les pièces du dossier, pose les questions manquantes, cherche les ventes comparables (DVF), applique un barème YAML de plus-values et moins-values ajustable par l'expert, traite occupation, capitalisation et démembrement (art. 669 CGI), puis produit un rapport PDF ou Excel sur la trame du cabinet. À utiliser pour une succession, une donation, l'IFI, un partage, un divorce ou toute expertise opposable.
+description: Expertise en valeur vénale d'un bien immobilier en France (appartement, maison, immeuble de rapport, murs de commerce, bureaux, hôtel, EHPAD, terrain à bâtir, bien d'exception, bien rural, viager), pour notaires, fiscalistes et experts. Lit les pièces du dossier, pose les questions manquantes, cherche les ventes comparables (DVF), applique un barème YAML de plus-values et moins-values ajustable par l'expert, traite occupation, capitalisation et démembrement (art. 669 CGI), puis produit un rapport PDF ou Excel sur la trame du cabinet. À utiliser pour une succession, une donation, l'IFI, un partage, un divorce ou toute expertise opposable.
 ---
 
 # Expertisia, expertise en valeur vénale

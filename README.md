@@ -1,8 +1,68 @@
-# Expertisia (skill)
+<p align="center"><img src="docs/banniere.png" alt="Expertisia : pour les experts, notaires et fiscalistes" width="100%"></p>
+
+# Expertisia
+
+Expertisia conduit une expertise en valeur vénale, de la lecture des pièces au rapport, pour onze types de biens, selon les méthodes de la Charte de l'expertise.
 
 > Avant usage, lisez [l'avertissement](AVERTISSEMENT.md).
 
-Expertise en valeur vénale d'un appartement ou d'une maison, à faire tourner dans Claude, ChatGPT ou en ligne de commande. Il s'adresse aux notaires, aux fiscalistes et aux experts qui savent régler un barème et signent leurs rapports.
+## Pour qui
+
+Les experts immobiliers, les notaires et les fiscalistes qui signent leurs rapports et savent régler un barème : succession, donation, IFI, partage, divorce, contentieux.
+
+## Ce que vous pouvez en faire
+
+- Déposer les pièces (titre, diagnostics, bail, PV d'assemblée) et retrouver chaque information lue avec sa page et sa citation.
+- Évaluer un logement, un immeuble de rapport, des murs de commerce, des bureaux, un hôtel, un terrain à bâtir, un bien d'exception, un bien rural ou un viager.
+- Choisir les ventes comparables dans DVF, chacune avec son motif, et justifier chaque exclusion.
+- Recouper la comparaison par la capitalisation, et par les flux actualisés pour les biens de rapport.
+- Traiter l'occupation et le démembrement (barème de l'article 669 du CGI).
+- Sortir le rapport en PDF ou en Excel, sur la trame de votre cabinet.
+
+## Installation
+
+Le dépôt est privé : il faut y avoir accès et que `git` sache s'identifier sur GitHub (`gh auth login` puis `gh auth setup-git`).
+
+**Claude Code, ce skill seul.** Dans une session :
+
+```
+/plugin marketplace add AppraiseParis/immo-skills
+/plugin install expertisia@immo-skills
+```
+
+**Claude Code, les trois skills d'un coup**, copiés dans `~/.claude/skills/` (macOS, Linux) :
+
+```bash
+gh api repos/AppraiseParis/immo-skills/contents/installer.sh -H "Accept: application/vnd.github.raw" | bash
+```
+
+Sous Windows, dans PowerShell :
+
+```powershell
+gh api repos/AppraiseParis/immo-skills/contents/installer.ps1 -H "Accept: application/vnd.github.raw" | Out-String | Invoke-Expression
+```
+
+Relancer la même commande met les skills à jour sans toucher à vos fichiers propres (barème, modèle, marque, sources).
+
+**Claude (application web ou de bureau) et ChatGPT.** Ces plateformes n'ont pas d'installation en une commande. Téléchargez `expertisia.zip` dans la dernière [release](https://github.com/AppraiseParis/expertisia-skill/releases) (ou produisez-le avec `bash outils/empaqueter.sh`), puis ajoutez-le dans Réglages, Capacités, Skills. ChatGPT lit le même format `SKILL.md` et importe le même `.zip`.
+
+## La famille de skills
+
+| Skill | Pour qui | Ce qu'il fait | Dépôt |
+|---|---|---|---|
+| Renta | particuliers investisseurs | rentabilité locative, impôt, revente, TRI | [AppraiseParis/renta-skill](https://github.com/AppraiseParis/renta-skill) |
+| AVM | agents et mandataires | avis de valeur d'un appartement ou d'une maison | [AppraiseParis/avm-skill](https://github.com/AppraiseParis/avm-skill) |
+| Expertisia | experts, notaires et fiscalistes | expertise en valeur vénale, onze types de biens | [AppraiseParis/expertisia-skill](https://github.com/AppraiseParis/expertisia-skill) |
+
+Les trois s'installent d'un coup depuis [AppraiseParis/immo-skills](https://github.com/AppraiseParis/immo-skills).
+
+## Auteur
+
+Anthony Aouate, expert immobilier, cabinet [Appraise Paris](https://www.appraiseparis.com). Pour le joindre, passez par le formulaire de contact du site.
+
+## En détail
+
+Le skill tourne dans Claude, ChatGPT ou en ligne de commande. Pour un logement, le déroulé est le suivant ; les autres types de biens ont leurs propres méthodes, décrites plus bas.
 
 L'utilisateur dépose ses pièces : titre, certificat de surface, DPE, diagnostics, bail, PV d'assemblée générale. Le skill relève ce qui y est écrit, avec la page et la citation de chaque information. Il pose ensuite les questions qui manquent et cherche les ventes comparables dans DVF (DGFiP). Le calcul applique le barème de plus-values et moins-values, puis les décotes saisies par l'expert, la capitalisation du revenu et le barème de l'article 669 du CGI en cas de démembrement. Il en sort un rapport PDF ou Excel sur la trame du cabinet.
 
@@ -118,15 +178,7 @@ L'actualisation des flux (DCF, `scripts/dcf.py`) projette les revenus nets sur l
 
 Donnez au skill un rapport que vous avez déjà rendu. Il en tire deux fichiers : `modeles/mon-modele.yaml` (rubriques et leur ordre, intitulés, textes fixes, réserves recopiées mot pour mot) et `modeles/ma-marque.yaml` (coordonnées, logo, couleurs, signataire). Les rapports suivants reprennent cette trame. La méthode est décrite dans `references/reproduire-un-modele.md`.
 
-## Installer le skill
-
-Le dossier `expertisia/` est le skill : un fichier `SKILL.md`, des scripts Python et des fichiers YAML. Il s'installe tel quel.
-
-Dans Claude (application web ou de bureau) : compressez le dossier `expertisia/` en `.zip` (ou lancez `bash outils/empaqueter.sh`, qui produit `dist/expertisia.zip`), puis ajoutez-le dans Réglages, Capacités, Skills.
-
-Dans Claude Code : copiez le dossier dans `~/.claude/skills/` (pour tous vos projets) ou dans `.claude/skills/` d'un projet.
-
-Dans ChatGPT : le format `SKILL.md` est le même, importez le même `.zip`.
+## Ligne de commande et données DVF
 
 Les ventes DVF ne sont jamais téléchargées. Le script interroge l'API de data.gouv.fr et ne demande que les ventes du secteur du bien, année par année. Quand l'environnement d'exécution n'a pas accès à internet (c'est le cas de ChatGPT), l'assistant passe par le serveur MCP public de data.gouv.fr (`https://mcp.data.gouv.fr/mcp`), à ajouter comme connecteur. La marche à suivre est dans `expertisia/references/dvf.md`.
 
