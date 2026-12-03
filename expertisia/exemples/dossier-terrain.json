@@ -1,0 +1,37 @@
+{
+  "titre": "Rapport d'expertise en valeur vénale",
+  "mission": {
+    "reference": "EX-2026-003",
+    "mandant": "Société civile (exemple)",
+    "finalite": "vente",
+    "date_valeur": "2026-11-20",
+    "norme": "charte_fr",
+    "visite": "exterieure",
+    "date_visite": "2026-11-12"
+  },
+  "bien": {
+    "adresse": "Chemin des Vignes, 44300 Nantes (exemple)",
+    "type": "terrain",
+    "surface": 1100,
+    "code_commune": "44109"
+  },
+  "terrain": {
+    "zonage": "UMd1 (zone urbaine mixte)",
+    "prix_reference_m2": 420,
+    "surface_typique": 600,
+    "divisible": true,
+    "surface_plancher": 900,
+    "rendement": 0.86,
+    "prix_vente_m2": 5200,
+    "cout_construction_m2": 1900,
+    "honoraires": 13,
+    "frais_generaux": 15,
+    "marge": 8,
+    "charges": 40000,
+    "frais_acquisition": 7.5
+  },
+  "droit": {"type": "pleine_propriete"},
+  "sources": {
+    "terrain.surface_plancher": {"doc": "certificat-urbanisme.pdf", "page": 2, "citation": "Surface de plancher constructible : 900 m²"}
+  }
+}

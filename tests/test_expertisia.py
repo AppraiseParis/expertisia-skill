@@ -367,6 +367,64 @@ class TestExpertise(unittest.TestCase):
         r, _ = lancer(d)
         self.assertIn("frais, délais et marge", r.stderr)
 
+    # ── lot 3 : terrain à bâtir ─────────────────────────────────────────────
+    def terrain(self, ventes=12, **maj):
+        with open(os.path.join(SKILL, "exemples", "dossier-terrain.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        d["bien"].update(lat=LAT, lon=LON)
+        d["donnees_publiques"] = {}
+        if ventes:
+            tmp = tempfile.mkdtemp()
+            lignes = [{"id_mutation": f"T{i}", "nature_mutation": "Vente", "code_nature_culture": "AB", "type_local": "",
+                       "id_parcelle": f"P{i}", "date_mutation": f"2024-{1 + i % 12:02d}-10", "surface_terrain": 500 + 25 * i,
+                       "valeur_fonciere": (500 + 25 * i) * (300 + 5 * i)} for i in range(ventes)]
+            lignes.append({**lignes[0], "id_mutation": "BATI", "type_local": "Maison"})  # vente bâtie : écartée
+            lignes.append({**lignes[0], "id_mutation": "AGRI", "code_nature_culture": "T"})  # terre : écartée
+            chemin = os.path.join(tmp, "terrains.json")
+            with open(chemin, "w", encoding="utf-8") as f:
+                json.dump({"data": lignes}, f)
+            d["terrains_fichiers"] = [chemin]
+        for k, v in maj.items():
+            d["terrain"][k] = v
+            if v is None:
+                del d["terrain"][k]
+        return d
+
+    def test_terrain_parite_application(self):
+        # Mêmes saisies passées à calculerTerrain de l'application (node, 03/12/2026) : 424 182 €,
+        # comparaison 462 000 €, score 70 sans visite (+10 ici : visite extérieure).
+        _, r = lancer(self.terrain())
+        self.assertEqual(r["valeur_retenue"], 424182)
+        self.assertEqual((r["chiffres"]["valeur_comparaison"], r["chiffres"]["valeur_compte_a_rebours"]), (462000, 424182))
+        self.assertEqual(r["fiabilite"], 80)
+        m = {x["id"]: x for x in r["methodes"]}
+        self.assertEqual((m["compte_a_rebours"]["poids"], m["comparaison"]["poids"]), (1.0, 0.0))
+        self.assertEqual(r["chiffres"]["references"], 10, "ventes bâties, terres agricoles et parcelles hors ½–2× écartées")
+
+    def test_terrain_reference_dvf_et_zones_decroissantes(self):
+        sys.path.insert(0, os.path.join(SKILL, "scripts"))
+        from moteurs import terrain as T
+        ventes = [{"id": i, "v": t * p, "t": t, "d": "2024-05-01"} for i, (t, p) in
+                  enumerate([(400, 250), (500, 300), (600, 310), (700, 320), (800, 330), (900, 2000)])]
+        ref = T.reference(ventes, 650)
+        self.assertEqual((ref["n"], ref["prix_m2"], ref["surface_typique"]), (6, 315, 700))
+        self.assertIn("taille voisine", ref["perimetre"])
+        d = self.terrain(ventes=0, surface_plancher=None, divisible=None)
+        r, _ = lancer(d)
+        self.assertIn("dites s'il est divisible", r.stderr)
+        d = self.terrain(ventes=0, surface_plancher=None, divisible=False, coef_surplus=0.4)
+        _, r = lancer(d)
+        self.assertEqual(r["valeur_retenue"], 600 * 420 + 500 * 420 * 0.4)
+
+    def test_terrain_saisies_manquantes_et_bilan_negatif(self):
+        r, _ = lancer(self.terrain(marge=None))
+        self.assertIn("la marge du promoteur", r.stderr)
+        r, _ = lancer(self.terrain(ventes=0, prix_reference_m2=None, surface_plancher=None))
+        self.assertIn("ni ventes de terrains exploitables", r.stderr)
+        _, r = lancer(self.terrain(cout_construction_m2=6000))
+        self.assertEqual(r["valeur_retenue"], 462000, "bilan négatif : la comparaison seule")
+        self.assertIsNone(next((x for x in r["methodes"] if x["id"] == "compte_a_rebours"), None))
+
     def test_controle_piece_principale(self):
         d = base()
         d["bien"]["plan_pieces"] = [{"nom": "Séjour", "m2": 22}, {"nom": "Chambre", "m2": 11},

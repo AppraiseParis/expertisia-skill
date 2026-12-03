@@ -47,7 +47,7 @@ Un coefficient sorti de sa plage est refusé s'il n'est pas justifié par écrit
 | Appartement | comparaison directe (DVF) | capitalisation (20 % si libre, davantage si loué), actualisation des flux sans poids, contrôle par la pièce principale | couvert |
 | Maison | comparaison directe (DVF) | capitalisation, sol + construction, actualisation des flux sans poids | couvert |
 | Immeuble de rapport (en bloc) | capitalisation du revenu net de l'état locatif (ou actualisation des flux, au choix de l'expert) | comparaison d'immeubles entiers, contrôle par la découpe, actualisation des flux | couvert |
-| Terrain à bâtir | comparaison des terrains (DVF) | compte à rebours promoteur | à venir (lot 3) |
+| Terrain à bâtir | comparaison des terrains à bâtir (DVF) ; compte à rebours promoteur dès qu'une surface de plancher est saisie | l'autre méthode, sans poids | couvert |
 | Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative | droit au bail, actualisation des flux | à venir (lot 4) |
 | Bureaux | capitalisation du loyer | comparaison, actualisation des flux | à venir (lot 5) |
 | Hôtel (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
@@ -61,6 +61,10 @@ Le type de bien est la première question du skill (« Qualifier la mission ») 
 ## Immeuble de rapport
 
 L'immeuble entier s'évalue en bloc (`scripts/moteurs/immeuble.py`). Le revenu net de l'état locatif, c'est-à-dire les loyers en place plus le loyer de marché des lots vacants, moins la vacance, les impayés et les charges non récupérables, est capitalisé au taux des ventes d'immeubles entiers (Charte III-1.2.3). Trois recoupements restent sans poids : la comparaison avec des immeubles entiers vendus, la découpe (le prix qu'un opérateur pourrait payer pour revendre lot par lot, pas la valeur vénale) et l'actualisation des flux. L'expert peut faire de cette dernière la méthode principale. Au-delà de cinq lots, le rapport rappelle le droit de préemption des locataires (loi du 31 décembre 1975, art. 10-1). Un bail à construction ramène la valeur aux revenus perçus jusqu'à l'échéance, redevance déduite. Le moteur reprend celui de l'application Expertisia, avec une parité vérifiée à l'euro sur trois dossiers.
+
+## Terrain à bâtir
+
+Le terrain s'évalue d'abord par comparaison avec les ventes de terrains à bâtir du secteur (`scripts/moteurs/terrain.py`). Ce sont les ventes DVF de nature « terrains à bâtir » sans local bâti, sur les trois années précédant la date de valeur : la commune d'abord, puis environ 5 km autour si elle en compte moins de cinq. Le prix retenu est la médiane au m², calculée sur les parcelles de taille voisine quand il y en a assez. L'expert peut saisir son propre prix de référence. Un terrain plus d'une fois et demie plus grand que la parcelle courante s'évalue par zones de valeur décroissante s'il n'est pas divisible : l'expert dit s'il l'est et donne le coefficient du surplus. Dès qu'une surface de plancher est saisie, le compte à rebours promoteur (Charte III-2.8) devient la méthode principale et la comparaison reste en contrôle. L'expert fournit le prix de vente du neuf, le coût de construction, le rendement plancher/habitable, les honoraires, les frais généraux, la marge, les taxes et les frais d'acquisition. Un champ manquant arrête le calcul. Un bilan négatif est signalé et la valeur repose alors sur la comparaison. Parité vérifiée à l'euro avec l'application sur trois dossiers.
 
 ## La pondération des méthodes
 
@@ -229,7 +233,7 @@ n'affirmons pas que les données restent en Europe.
 
 ## Limites
 
-Cette version traite les logements. Commerces, bureaux, terrains, immeubles entiers, biens ruraux et viager occupé n'y sont pas. La méthode reprend celle de l'outil Expertisia en la simplifiant : elle ne donne pas la même valeur à l'euro près. DVF ne couvre ni l'Alsace-Moselle ni Mayotte.
+Les types calculés sont ceux du tableau « Biens couverts » ; les autres arrêtent le calcul en le disant. La méthode reprend celle de l'outil Expertisia en la simplifiant : elle ne donne pas la même valeur à l'euro près. DVF ne couvre ni l'Alsace-Moselle ni Mayotte.
 
 ## Le socle commun
 
