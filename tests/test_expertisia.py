@@ -261,7 +261,7 @@ class TestExpertise(unittest.TestCase):
         r, _ = lancer(d)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("type de bien manquant", r.stderr)
-        self.assertIn("à venir : rural, viager", r.stderr)
+        self.assertIn("à venir : viager", r.stderr)
         r, _ = lancer(base(type="péniche"))
         self.assertIn("non reconnu", r.stderr)
 
@@ -597,6 +597,32 @@ class TestExpertise(unittest.TestCase):
             del d["exception"][cle]
             r, _ = lancer(d)
             self.assertIn(msg, r.stderr)
+
+    # ── lot 8 : bien rural ─────────────────────────────────────────────────
+    def test_rural_parite_application(self):
+        # calculerRural de l'application, mêmes saisies (node, 03/12/2026) : 1 038 900 €, fermages capitalisés 383 036 €, score 60.
+        _, r = lancer(self.exemple("rural"))
+        self.assertEqual((r["valeur_retenue"], r["chiffres"]["valeur_fermages"], r["fiabilite"]), (1038900, 383036, 60))
+        self.assertEqual(r["chiffres"]["hectares"], 107)
+        self.assertEqual([m["poids"] for m in r["methodes"]], [1.0, 0.0])
+
+    def test_rural_saisies_manquantes(self):
+        d = self.exemple("rural")
+        del d["rural"]["terres_louees_prix_ha"]
+        r, _ = lancer(d)
+        self.assertIn("prix à l'hectare des terres louées", r.stderr)
+        d = self.exemple("rural")
+        d["rural"]["peuplement"] = 200000
+        r, _ = lancer(d)
+        self.assertIn("abattement sur le peuplement", r.stderr)
+        d = self.exemple("rural")
+        del d["rural"]["fermage_taux"]
+        r, _ = lancer(d)
+        self.assertIn("capitalisation des fermages", r.stderr)
+        d = self.exemple("rural")
+        d["rural"] = {}
+        r, _ = lancer(d)
+        self.assertIn("au moins une composante", r.stderr)
 
     def test_controle_piece_principale(self):
         d = base()

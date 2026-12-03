@@ -40,6 +40,7 @@ from moteurs import bureaux as M_BUREAUX  # noqa: E402
 from moteurs import commerce as M_COMMERCE  # noqa: E402
 from moteurs import exception as M_EXCEPTION  # noqa: E402
 from moteurs import exploitation as M_EXPL  # noqa: E402
+from moteurs import rural as M_RURAL  # noqa: E402
 from moteurs import terrain as M_TERRAIN  # noqa: E402
 from immo_commun import selection as S  # noqa: E402
 from immo_commun.rapport import euros, nombre, pct  # noqa: E402
@@ -178,7 +179,7 @@ def fiabilite(res, mission, sources):
 MOTEURS = {"immeuble": M_IMMEUBLE, "terrain": M_TERRAIN, "commerce": M_COMMERCE, "bureaux": M_BUREAUX,
            "hotel": types.SimpleNamespace(calculer=M_EXPL.calculer_hotel),
            "exploitation": types.SimpleNamespace(calculer=M_EXPL.calculer_exploitation),
-           "exception": M_EXCEPTION}
+           "exception": M_EXCEPTION, "rural": M_RURAL}
 TYPES = ("appartement", "maison") + tuple(MOTEURS)  # types dont le moteur est porté ; s'étend lot par lot
 # Types où l'actualisation des flux peut être méthode principale (biens de rapport, lots suivants).
 # Pour un logement, le DCF n'est qu'un recoupement sans poids.
