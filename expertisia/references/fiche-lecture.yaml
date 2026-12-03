@@ -27,6 +27,8 @@ champs:
   commerce.echeance:  {libelle: "Murs de commerce : date d'échéance du bail (AAAA-MM-JJ)", type: texte}
   commerce.destination: {libelle: "Murs de commerce : destination ou activités autorisées par le bail", type: texte}
   commerce.indexation_indice: {libelle: "Murs de commerce : indice de révision prévu au bail (ILC, ILAT, ICC)", type: texte}
+  bureaux.loyer:      {libelle: "Bureaux : loyer annuel en place, hors taxes et hors charges", type: nombre, consigne: "bail, dernier avenant ou dernière quittance"}
+  bureaux.franchise_restante_mois: {libelle: "Bureaux : mois de franchise de loyer restant à courir à la date de valeur", type: nombre, consigne: "clause de franchise ou mesures d'accompagnement du bail"}
   loyer_annuel_hc:    {libelle: Loyer annuel hors charges stipulé au bail, type: nombre}
   bail_date:          {libelle: Date de prise d'effet du bail, type: date}
   bail_type:          {libelle: "Type de bail (nu, meublé, commercial, loi 1948…)", type: texte}
