@@ -33,7 +33,7 @@ les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mette
 | Hôtel (murs) | capitalisation du loyer de la méthode hôtelière (chiffre d'affaires hébergement × taux d'effort, recettes annexes) | résultat brut d'exploitation, prix par chambre, actualisation des flux | couvert |
 | EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer normatif (chiffre d'affaires × taux d'effort de la branche) | résultat brut d'exploitation, prix par unité, actualisation des flux | couvert |
 | Bien d'exception | comparaison élargie (offres ramenées de la négociation, dépendances, parc, coût de portage) | sol + construction sans poids, écartée pour un château | couvert |
-| Bien rural | somme des composantes (terres, vignes, forêt, bâti) | capitalisation des fermages | à venir (lot 8) |
+| Bien rural | somme des composantes (terres libres et louées, vignes, forêt, chasse, habitation, bâtiments) | capitalisation des fermages, sans poids | couvert |
 | Viager | valeur occupée, espérance de vie | bouquet et rente | à venir (lot 9) |
 
 Un type « à venir » est refusé par le script, qui liste les types calculés : dites-le à
@@ -164,6 +164,14 @@ d'offres et marge de négociation, surface et coefficient des dépendances, hect
 délai de vente excédentaire et charges annuelles de détention, travaux. Pour la vérification sol +
 construction (sauf château) : coût du neuf au m², vétusté, valeur du terrain. Modèle :
 `exemples/dossier-exception.json`.
+
+Pour un **bien rural** (`"rural": {…}`), demandez à l'expert, composante par composante : hectares et
+prix à l'hectare des terres libres, des terres louées, des vignes et du fonds forestier, valeur du
+peuplement et son abattement (%), loyer de chasse et taux, surface et prix au m² de l'habitation et
+des bâtiments d'exploitation, travaux. Pour le recoupement des terres louées : fermage à l'hectare et
+taux. Les surfaces et le fermage se lisent dans le relevé parcellaire et le bail rural ; les prix
+viennent de l'expert (barème indicatif annuel, ventes Safer), jamais de vous. Modèle :
+`exemples/dossier-rural.json`.
 
 Les poids des méthodes suivent l'occupation (`bareme/ponderation.yaml` : 80/20 pour un bien libre,
 plage admise jusqu'à 90/10) ; l'expert peut les changer

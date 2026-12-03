@@ -53,7 +53,7 @@ Un coefficient sorti de sa plage est refusé s'il n'est pas justifié par écrit
 | Hôtel (murs) | capitalisation du loyer de la méthode hôtelière (chiffre d'affaires hébergement × taux d'effort, recettes annexes) | résultat brut d'exploitation, prix par chambre, actualisation des flux | couvert |
 | EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer normatif (chiffre d'affaires × taux d'effort de la branche) | résultat brut d'exploitation, prix par unité, actualisation des flux | couvert |
 | Bien d'exception | comparaison élargie (offres ramenées de la négociation, dépendances, parc, coût de portage) | sol + construction sans poids, écartée pour un château | couvert |
-| Bien rural | somme des composantes (terres, vignes, forêt, bâti) | capitalisation des fermages | à venir (lot 8) |
+| Bien rural | somme des composantes (terres libres et louées, vignes, forêt, chasse, habitation, bâtiments) | capitalisation des fermages, sans poids | couvert |
 | Viager | valeur occupée, espérance de vie | bouquet et rente | à venir (lot 9) |
 
 Le type de bien est la première question du skill (« Qualifier la mission ») : `bien.type` est obligatoire, un type absent, inconnu ou pas encore porté arrête le calcul avec la liste des types calculés et à venir. Les pièces à demander pour chaque type sont dans `references/pieces-par-type.yaml`. Un changement de type en cours de mission se note dans `type_historique` et apparaît au rapport.
@@ -89,6 +89,17 @@ Les murs d'un hôtel, d'un EHPAD, d'une clinique ou d'une résidence gérée son
 ## Bien d'exception
 
 Le marché est étroit, la comparaison est donc élargie (`scripts/moteurs/exception.py`). L'expert donne son prix de référence au m² et le nombre de références. Les offres sont admises, avec la marge de négociation déduite (Charte III-2.1.2 et 2.1.5). Les dépendances (avec leur coefficient) et le parc ou les terres (à l'hectare) sont valorisés à part. Un délai de vente excédentaire devient un coût de portage. La vérification sol + construction (III-2.7) reste sans poids, et elle est écartée pour un château, qu'on ne reconstruit plus. La valeur de convenance est écartée et la fourchette élargie à ±15 %. Parité vérifiée à l'euro près avec l'application sur trois dossiers.
+
+## Bien rural
+
+Le bien rural vaut la somme de ses composantes, chacune comparée à son propre marché (`scripts/moteurs/rural.py`, EVGN 4) :
+- terres et prés libres et loués, à l'hectare ;
+- vignes ;
+- forêt, décomposée en fonds et peuplement, avec un abattement sur le peuplement fixé par l'expert ;
+- chasse capitalisée ;
+- habitation et bâtiments d'exploitation au m².
+
+Les prix à l'hectare viennent de l'expert, à partir du barème indicatif annuel de la valeur vénale des terres agricoles et des ventes Safer. La capitalisation des fermages des terres louées sert de recoupement, sans poids. La fourchette est de ±15 %. Parité vérifiée à l'euro près avec l'application sur trois dossiers.
 
 ## La pondération des méthodes
 
