@@ -25,7 +25,7 @@ Le modèle de langage ne donne jamais de valeur. Les nombres sortent de `scripts
 | `bareme/demembrement.yaml` | barème fiscal de l'usufruit (CGI art. 669) |
 | `bareme/normes.yaml` | définitions, mentions de conformité et réserves selon le référentiel (Charte de l'expertise, RICS, TEGoVA, USPAP) |
 | `modeles/` | trame du rapport et identité du cabinet |
-| `references/` | champs à lire dans les pièces, reproduction d'un modèle de rapport, envoi par e-mail |
+| `references/` | champs à lire dans les pièces, pièces à demander par type de bien, reproduction d'un modèle de rapport, envoi par e-mail |
 | `exemples/dossier-exemple.json` | un dossier complet pour essayer |
 
 ## Le barème
@@ -40,9 +40,29 @@ vue:
 
 Un coefficient sorti de sa plage est refusé s'il n'est pas justifié par écrit. Une décote non nulle aussi. Pour adapter le barème à votre cabinet, écrivez `bareme/mon-bareme.yaml` avec les seuls critères qui changent : il est fusionné par-dessus le barème livré.
 
+## Biens couverts
+
+| Type de bien | Méthode principale | Recoupements | État |
+|---|---|---|---|
+| Appartement | comparaison directe (DVF) | capitalisation (20 % si libre, davantage si loué), actualisation des flux sans poids, contrôle par la pièce principale | couvert |
+| Maison | comparaison directe (DVF) | capitalisation, sol + construction, actualisation des flux sans poids | couvert |
+| Immeuble de rapport (en bloc) | capitalisation du revenu net de l'état locatif | valeur de découpe, actualisation des flux | à venir (lot 2) |
+| Terrain à bâtir | comparaison des terrains (DVF) | compte à rebours promoteur | à venir (lot 3) |
+| Murs de commerce, local d'activité, entrepôt | capitalisation de la valeur locative | droit au bail, actualisation des flux | à venir (lot 4) |
+| Bureaux | capitalisation du loyer | comparaison, actualisation des flux | à venir (lot 5) |
+| Hôtel (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
+| EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer ou du résultat d'exploitation | actualisation des flux | à venir (lot 6) |
+| Bien d'exception | comparaison élargie | sol + construction | à venir (lot 7) |
+| Bien rural | somme des composantes (terres, vignes, forêt, bâti) | capitalisation des fermages | à venir (lot 8) |
+| Viager | valeur occupée, espérance de vie | bouquet et rente | à venir (lot 9) |
+
+Le type de bien est la première question du skill (« Qualifier la mission ») : `bien.type` est obligatoire, un type absent, inconnu ou pas encore porté arrête le calcul avec la liste des types calculés et à venir. Les pièces à demander pour chaque type sont dans `references/pieces-par-type.yaml`. Un changement de type en cours de mission se note dans `type_historique` et apparaît au rapport.
+
 ## La pondération des méthodes
 
 La comparaison directe est la méthode principale. La capitalisation du revenu est calculée dès qu'un loyer est connu. Pour une maison, la méthode sol + construction l'est aussi quand l'expert donne le prix du terrain, le coût de construction et la vétusté. Les poids dépendent de l'occupation (`bareme/ponderation.yaml`). Un bien libre est évalué à 80 % par la comparaison et à 20 % par la capitalisation d'un loyer de marché ; l'expert peut aller jusqu'à 90/10 en le justifiant. Ce loyer est, dans l'ordre : celui que l'expert saisit ; à défaut, en zone d'encadrement, le loyer de référence de l'arrêté pour le secteur, les pièces, l'époque et le meublé du bien (le loyer majoré sur réglage) ; à défaut, le loyer d'annonce moyen de la carte des loyers de la DHUP pour le segment du bien. Le rapport cite la source retenue. Le modèle de langage ne propose jamais de loyer. Sans aucun de ces loyers, la valeur repose sur la comparaison seule et le rapport le signale en réserve. Un bien loué mêle aussi les deux méthodes, et le revenu pèse davantage quand le loyer est sous le marché. Le rapport donne les deux valeurs, leurs poids et l'écart entre elles. Une méthode à 0 % reste au rapport comme contrôle, avec son écart à la comparaison. L'expert peut imposer ses propres poids (`"ponderation": {"comparaison": 85, "capitalisation": 15, "justification": "…"}`), avec une phrase qui les justifie. Pour un appartement, un contrôle par la pièce principale donne une seconde lecture, qui n'entre pas dans la valeur.
+
+L'actualisation des flux (DCF, `scripts/dcf.py`) projette les revenus nets sur la durée de détention, ajoute la revente au taux de sortie, frais de cession déduits, et actualise le tout au taux exigé. Toutes les hypothèses viennent de l'expert ; il en manque une, le calcul s'arrête et dit laquelle. L'horizon recommandé va de 6 à 10 ans, et au-delà le rapport émet une réserve. Le rapport donne le tableau des flux année par année et la part de la revente dans la valeur. Pour un logement, le DCF reste un recoupement sans poids ; l'expert pourra en faire la méthode principale pour les biens de rapport. Le module reprend à l'euro près celui de l'application Expertisia, vérifié sur quatre jeux d'hypothèses.
 
 ## Reproduire votre rapport
 

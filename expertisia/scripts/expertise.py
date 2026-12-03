@@ -32,6 +32,7 @@ from immo_commun import dvf as D  # noqa: E402
 from immo_commun import marche as M  # noqa: E402
 from immo_commun import donnees as DP  # noqa: E402
 from immo_commun import types_bien as TB  # noqa: E402
+import dcf as DCF  # noqa: E402
 from immo_commun import selection as S  # noqa: E402
 from immo_commun.rapport import euros, nombre, pct  # noqa: E402
 
@@ -166,6 +167,9 @@ def fiabilite(res, mission, sources):
 
 
 TYPES = ("appartement", "maison")  # types dont le moteur est porté ; s'étend lot par lot
+# Types où l'actualisation des flux peut être méthode principale (biens de rapport, lots suivants).
+# Pour un logement, le DCF n'est qu'un recoupement sans poids.
+TYPES_DCF_PRINCIPAL = ()
 
 
 def main(argv=None):
@@ -192,7 +196,7 @@ def main(argv=None):
     cfg_dec, pond, demb, normes = _y("decotes.yaml"), _y("ponderation.yaml"), _y("demembrement.yaml"), _y("normes.yaml")["normes"]
     mission, bien = dos.get("mission", {}), dos["bien"]
     try:
-        TB.normaliser(bien, TYPES)
+        TB.normaliser(bien, TYPES, obligatoire=True)
     except TB.TypeNonCouvert as e:
         sys.exit(f"Dossier refusé : {e}.")
     date_valeur = mission.get("date_valeur") or dt.date.today().isoformat()
@@ -316,12 +320,31 @@ def main(argv=None):
         piece = {"nb": nb_pp, "ref": ref, "par_piece": par_piece, "valeur": v_piece, "ecart": round(e, 4), "lecture": lecture,
                  "retenues": retenues, "ecartees": ecartees}
 
+    # Actualisation des flux (DCF) : hypothèses de l'expert (dossier, clé "dcf"), jamais devinées.
+    h_dcf = dos.get("dcf")
+    flux = None
+    try:
+        mode_dcf = DCF.verifier(h_dcf)
+    except DCF.HypotheseManquante as e:
+        sys.exit(f"Actualisation des flux : {e}.")
+    if mode_dcf:
+        if mode_dcf == "principal" and bien["type"] not in TYPES_DCF_PRINCIPAL:
+            sys.exit(f"Actualisation des flux : pour un bien de type « {bien['type']} », elle ne peut servir qu'en "
+                     "recoupement (\"mode\": \"recoupement\") ; la comparaison reste la méthode principale.")
+        if not cap:
+            sys.exit("Actualisation des flux : aucun loyer à projeter (ni loyer en place, ni loyer de marché).")
+        flux = DCF.flux(h_dcf, cap["loyer_annuel"],
+                        loyer_renouvellement=(loyer_marche or None) if loue else None,
+                        annees=h_dcf.get("echeance_annees") or 0,
+                        charges=cap["loyer_annuel"] - cap["revenu_net"], reference=cap["valeur"])
     methodes = [{"id": "comparaison", "nom": "Comparaison directe", "valeur": round(v_comp)}]
     if cap:
         methodes.append({"id": "capitalisation", "nom": "Capitalisation du revenu", "valeur": cap["valeur"]})
     if cout:
         methodes.append({"id": "cout", "nom": "Sol + construction", "valeur": cout["valeur"]})
-    defaut = {"comparaison": pond[profil]["comparaison"], "capitalisation": pond[profil]["capitalisation"], "cout": 0.0}
+    if flux:
+        methodes.append({"id": "dcf", "nom": "Actualisation des flux", "valeur": round(flux["valeur"])})
+    defaut = {"comparaison": pond[profil]["comparaison"], "capitalisation": pond[profil]["capitalisation"], "cout": 0.0, "dcf": 0.0}
     saisie = dos.get("ponderation")
     if saisie:
         if not str(saisie.get("justification") or "").strip():
@@ -342,6 +365,8 @@ def main(argv=None):
                    "loue_marche": "profil « loué au prix du marché »",
                    "loue_sous_marche": f"profil « loué sous le marché » (loyer < {pond['seuil_sous_marche']:.0%} du loyer de marché)",
                    "loue_tres_sous_marche": f"profil « loué très sous le marché » (loyer < {pond['seuil_tres_sous_marche']:.0%} du loyer de marché)"}[profil]
+    if "dcf" in brut and bien["type"] not in TYPES_DCF_PRINCIPAL:
+        brut["dcf"] = 0.0  # recoupement : jamais de poids pour un logement
     tot = sum(brut.values())
     if tot <= 0:
         brut, tot = {"comparaison": 1.0}, 1.0
@@ -401,7 +426,7 @@ def main(argv=None):
 
     resultat = {"valeur_retenue": valeur, "fourchette": [bas, haut], "valeur_pleine_propriete": C.arrondi(v_pp),
                 "valeur_comparaison": round(v_comp), "valeur_libre": round(v_libre), "capitalisation": cap,
-                "sol_construction": cout, "controle_piece_principale": piece, "methodes": methodes,
+                "sol_construction": cout, "dcf": flux, "controle_piece_principale": piece, "methodes": methodes,
                 "ponderation": poids, "ponderation_origine": origine, "profil": profil,
                 "divergence": divergence, "coef_decotes": k_dec, "decotes": l_dec, "ratio_droit": r_droit,
                 "fiabilite": score, "fiabilite_detail": score_det, "extraits": extraits, "environnement": env,
@@ -433,6 +458,12 @@ def main(argv=None):
         reserves.append("Aucun loyer de marché n'a pu être retenu (ni saisi par l'expert, ni loyer de référence de l'encadrement, "
                         "ni loyer d'annonce publié pour la commune) : la capitalisation n'a pas été calculée et la valeur repose "
                         "sur la seule comparaison.")
+    if flux and flux["alerte_horizon"]:
+        reserves.append(flux["alerte_horizon"])
+    if dos.get("type_historique"):
+        der = dos["type_historique"][-1]
+        reserves.append(f"Le type de bien a été requalifié en cours de mission ({der.get('de')} → {der.get('vers')}"
+                        + (f", {der['motif']}" if der.get("motif") else "") + ") : les questions propres au nouveau type ont été reprises.")
     if divergence and divergence > pond["divergence"]:
         reserves.append(f"La comparaison et la capitalisation divergent de {divergence:.0%} : la valeur s'appuie en priorité sur la méthode la mieux étayée.")
     nv = [k for k, s in srcs.items() if not s.get("verifiee")]
@@ -577,6 +608,16 @@ def main(argv=None):
                                                    ["Taux de capitalisation", pct(cap["taux"], 2, False) + f" (zone {zone}" + (", DPE " + dpe if dpe in "ABFG" and dpe else "") + ")"
                                                     + (f" — {zone_src}" if zone_src and "TLV" in str(zone_src) else "")],
                                                    ["<b>Valeur par capitalisation</b>", f"<b>{euros(cap['valeur'])}</b>"]]}]
+    if flux:
+        blocs_meth += [{"type": "texte", "texte": "<b>Actualisation des flux.</b> Revenus nets projetés sur la durée de détention, "
+                                                  "puis revente au taux de sortie, frais de cession déduits ; le tout actualisé au taux "
+                                                  "exigé (Charte III-2.3). Hypothèses fournies par l'expert."},
+                       {"type": "liste", "elements": flux["lignes"]},
+                       {"type": "tableau", "colonnes": ["Année", "Revenu brut", "Revenu net", "Valeur actualisée"],
+                        "lignes": [[str(a["annee"]), euros(round(a["revenu_brut"])), euros(round(a["revenu_net"])),
+                                    euros(round(a["actualise"]))] for a in flux["annuel"]]
+                                  + [["Revente", "", euros(round(flux["revente"])), euros(round(flux["revente_actualisee"]))]],
+                        "largeurs": [0.16, 0.28, 0.28, 0.28]}]
     if cout:
         blocs_meth += [{"type": "texte", "texte": "<b>Sol + construction.</b> Valeur = terrain + coût de reconstruction "
                                                   "à neuf − vétusté (Charte III-2.7). Chiffres fournis par l'expert."},
@@ -644,7 +685,10 @@ def main(argv=None):
             ["Mandant", mission.get("mandant")], ["Finalité", mission.get("finalite")],
             ["Référentiel", norme["organisme"]], ["Visite", {"complete": "Visite intérieure complète", "exterieure": "Visite extérieure",
                                                              "sans": "Sans visite (sur pièces)"}.get(mission.get("visite"), "—")],
-            ["Date de visite", mission.get("date_visite")], ["Date de valeur", dv_fr]] if x[1]]},
+            ["Date de visite", mission.get("date_visite")], ["Date de valeur", dv_fr],
+            ["Type de bien", TB.CATALOGUE.get(bien["type"], bien["type"])
+             + (" (requalifié : " + " ; ".join(f"{h.get('de')} → {h.get('vers')}" + (f" le {h['date']}" if h.get("date") else "")
+                                               for h in dos["type_historique"]) + ")" if dos.get("type_historique") else "")]] if x[1]]},
             {"type": "texte", "texte": f"<b>{norme['valeurTerme']}</b> — {norme['valeurDef']}"}]},
         "pieces": {"titre": "Pièces communiquées", "blocs": (
             [{"type": "liste", "elements": recues}] if recues else [{"type": "texte", "texte": "Aucune pièce justificative."}])

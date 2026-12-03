@@ -545,9 +545,15 @@ class TestTypesBien(unittest.TestCase):
         self.assertEqual(TB.normaliser({"type": "villa"})["type"], "maison")
         self.assertNotIn("atypique", TB.normaliser({"type": "Studio"}))
         self.assertEqual(TB.normaliser({})["type"], "appartement")
-        for t in ("bureaux", "commerce", "local", "terrain", "immeuble", "parking", "viager occupé"):
-            with self.assertRaisesRegex(TB.TypeNonCouvert, "non couvert par cette version"):
+        for t in ("bureaux", "commerce", "Local d'activité", "terrain", "immeuble", "Entrepôt", "viager"):
+            with self.assertRaisesRegex(TB.TypeNonCouvert, "non couvert par cette version.*à venir"):
                 TB.normaliser({"type": t})
+        for t in ("parking", "péniche"):
+            with self.assertRaisesRegex(TB.TypeNonCouvert, "non reconnu"):
+                TB.normaliser({"type": t})
+        with self.assertRaisesRegex(TB.TypeNonCouvert, "manquant.*types calculés : appartement, maison ; à venir : commerce"):
+            TB.normaliser({}, obligatoire=True)
+        self.assertEqual(len(TB.CATALOGUE), 11)
         self.assertEqual(TB.normaliser({"type": "terrain"}, ("appartement", "terrain"))["type"], "terrain")
 
 
