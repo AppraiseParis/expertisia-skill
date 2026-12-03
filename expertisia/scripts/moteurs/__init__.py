@@ -67,5 +67,13 @@ def bail_construction(V, revenu, taux_pct, travaux, detail, droit):
     return Vb, True
 
 
+def sans_bail_construction(dos, nature):
+    """Les moteurs qui ne savent pas évaluer les droits d'un preneur à bail à construction le refusent
+    plutôt que de rendre une valeur en pleine propriété sous ce nom."""
+    if ((dos or {}).get("droit") or {}).get("type") == "bail_construction":
+        raise Manque(f"{nature} : le bail à construction n'est pas pris en charge pour ce type de bien ; évaluez la pleine "
+                     "propriété et traitez les droits du preneur à part")
+
+
 def niveau(score):
     return "élevée" if score >= 80 else "correcte" if score >= 60 else "moyenne" if score >= 40 else "indicatif"

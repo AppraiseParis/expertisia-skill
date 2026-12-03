@@ -15,7 +15,7 @@ import sys
 
 from immo_commun import dvf as D
 
-from . import Manque, arrondi, exiger, f2, fmt, niveau, val
+from . import Manque, arrondi, exiger, f2, fmt, niveau, sans_bail_construction, val
 
 
 # ── ventes de terrains à bâtir ──────────────────────────────────────────────
@@ -102,6 +102,7 @@ CR = {"prix_vente_m2": "le prix de vente du neuf (€/m² habitable TTC)", "cout
 
 def calculer(dos, bien, ctx):
     h = dos.get("terrain") or {}
+    sans_bail_construction(dos, "Terrain")
     S = float(bien.get("surface") or 0)
     if not S > 0:
         raise Manque("Terrain : renseignez la surface (bien.surface, contenance cadastrale en m²)")

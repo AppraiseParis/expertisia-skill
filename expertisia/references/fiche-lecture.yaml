@@ -29,6 +29,12 @@ champs:
   commerce.indexation_indice: {libelle: "Murs de commerce : indice de révision prévu au bail (ILC, ILAT, ICC)", type: texte}
   bureaux.loyer:      {libelle: "Bureaux : loyer annuel en place, hors taxes et hors charges", type: nombre, consigne: "bail, dernier avenant ou dernière quittance"}
   bureaux.franchise_restante_mois: {libelle: "Bureaux : mois de franchise de loyer restant à courir à la date de valeur", type: nombre, consigne: "clause de franchise ou mesures d'accompagnement du bail"}
+  hotel.chambres:     {libelle: "Hôtel : nombre de chambres", type: entier}
+  hotel.loyer:        {libelle: "Hôtel : loyer annuel en place, hors taxes", type: nombre, consigne: "bail commercial ou dernier avenant"}
+  hotel.rbe:          {libelle: "Hôtel : résultat brut d'exploitation du dernier exercice", type: nombre, consigne: "comptes de l'exploitant"}
+  exploitation.unites: {libelle: "Établissement : nombre de lits, chambres ou logements", type: entier}
+  exploitation.chiffre_affaires: {libelle: "Établissement : chiffre d'affaires hors taxes du dernier exercice", type: nombre, consigne: "comptes de l'exploitant"}
+  exploitation.loyer: {libelle: "Établissement : loyer annuel en place, hors taxes", type: nombre, consigne: "bail ou dernier avenant"}
   loyer_annuel_hc:    {libelle: Loyer annuel hors charges stipulé au bail, type: nombre}
   bail_date:          {libelle: Date de prise d'effet du bail, type: date}
   bail_type:          {libelle: "Type de bail (nu, meublé, commercial, loi 1948…)", type: texte}

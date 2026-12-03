@@ -157,7 +157,7 @@ class TestExpertise(unittest.TestCase):
         self.assertEqual(dict(r3["_rapport"]["sections"]["designation"]["blocs"][0]["paires"])["DPE"], "E")
 
     def test_type_non_couvert(self):
-        r, _ = lancer(base(type="hotel"))
+        r, _ = lancer(base(type="viager"))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("non couvert par cette version", r.stderr)
         _, ok = lancer(base(type="duplex"))
@@ -261,7 +261,7 @@ class TestExpertise(unittest.TestCase):
         r, _ = lancer(d)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("type de bien manquant", r.stderr)
-        self.assertIn("à venir : hotel, exploitation", r.stderr)
+        self.assertIn("à venir : exception, rural, viager", r.stderr)
         r, _ = lancer(base(type="péniche"))
         self.assertIn("non reconnu", r.stderr)
 
@@ -540,6 +540,43 @@ class TestExpertise(unittest.TestCase):
         d["bureaux"]["parkings"] = 10
         r, _ = lancer(d)
         self.assertIn("place de stationnement", r.stderr)
+
+    # ── lot 6 : hôtel, établissement en exploitation ───────────────────────
+    def exemple(self, nom):
+        with open(os.path.join(SKILL, "exemples", f"dossier-{nom}.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        d["bien"].update(lat=LAT, lon=LON, code_commune="75111")
+        d["donnees_publiques"] = {}
+        return d
+
+    def test_hotel_et_exploitation_parite_application(self):
+        # calculerHotel et calculerExploitation de l'application, mêmes saisies (node, 03/12/2026).
+        _, r = lancer(self.exemple("hotel"))
+        self.assertEqual((r["valeur_retenue"], r["chiffres"]["valeur_comparaison"], r["fiabilite"]), (7578080, 7680000, 80))
+        self.assertEqual(r["chiffres"]["cas"], "murs loués, loyer au-dessous de la méthode hôtelière")
+        _, r = lancer(self.exemple("exploitation"))
+        self.assertEqual((r["valeur_retenue"], r["chiffres"]["valeur_comparaison"], r["fiabilite"]), (9092079, 10080000, 85))
+        self.assertTrue(r["chiffres"]["ca_comptes"])
+
+    def test_exploitation_saisies_manquantes(self):
+        d = self.exemple("exploitation")
+        del d["exploitation"]["chiffre_affaires"]
+        r, _ = lancer(d)
+        self.assertIn("chiffre d'affaires des comptes", r.stderr)
+        d["exploitation"].update(prix_unitaire=3100, occupation_pct=95)
+        r, _ = lancer(d)
+        self.assertIn("période du prix unitaire", r.stderr)
+        d["exploitation"]["periode"] = "mois"
+        _, r = lancer(d)
+        self.assertFalse(r["chiffres"]["ca_comptes"])
+        d = self.exemple("hotel")
+        del d["hotel"]["effort_annexes"]
+        r, _ = lancer(d)
+        self.assertIn("recettes annexes", r.stderr)
+        d = self.exemple("hotel")
+        d["droit"] = {"type": "bail_construction", "duree_restante": 20}
+        r, _ = lancer(d)
+        self.assertIn("bail à construction n'est pas pris en charge", r.stderr)
 
     def test_controle_piece_principale(self):
         d = base()
