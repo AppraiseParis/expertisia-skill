@@ -261,7 +261,7 @@ class TestExpertise(unittest.TestCase):
         r, _ = lancer(d)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("type de bien manquant", r.stderr)
-        self.assertIn("à venir : exception, rural, viager", r.stderr)
+        self.assertIn("à venir : rural, viager", r.stderr)
         r, _ = lancer(base(type="péniche"))
         self.assertIn("non reconnu", r.stderr)
 
@@ -577,6 +577,26 @@ class TestExpertise(unittest.TestCase):
         d["droit"] = {"type": "bail_construction", "duree_restante": 20}
         r, _ = lancer(d)
         self.assertIn("bail à construction n'est pas pris en charge", r.stderr)
+
+    # ── lot 7 : bien d'exception ───────────────────────────────────────────
+    def test_exception_parite_application(self):
+        # calculerException de l'application, mêmes saisies (node, 03/12/2026) : 3 512 982 €, sol + construction 1 437 400 €, score 75.
+        _, r = lancer(self.exemple("exception"))
+        self.assertEqual((r["valeur_retenue"], r["chiffres"]["valeur_sol_construction"], r["fiabilite"]), (3512982, 1437400, 75))
+        self.assertAlmostEqual(r["fourchette"][1] / r["valeur_retenue"], 1.15, places=4, msg="fourchette élargie à ±15 %")
+        self.assertTrue(any("convenance" in x for b in r["_rapport"]["sections"]["methodologie"]["blocs"] for x in b.get("elements", [])))
+        d = self.exemple("exception")
+        d["exception"]["format"] = "chateau"
+        _, r = lancer(d)
+        self.assertIsNone(r["chiffres"]["valeur_sol_construction"], "pas de sol + construction pour un château")
+
+    def test_exception_saisies_manquantes(self):
+        for cle, msg in (("negociation", "marge de négociation"), ("dependances_coef", "coefficient des dépendances"),
+                         ("nb_references", "nombre de références"), ("vetuste", "vétusté")):
+            d = self.exemple("exception")
+            del d["exception"][cle]
+            r, _ = lancer(d)
+            self.assertIn(msg, r.stderr)
 
     def test_controle_piece_principale(self):
         d = base()

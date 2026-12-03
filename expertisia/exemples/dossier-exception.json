@@ -1,0 +1,35 @@
+{
+  "titre": "Rapport d'expertise en valeur vénale",
+  "mission": {
+    "reference": "EX-2026-008",
+    "mandant": "Indivision (exemple)",
+    "finalite": "succession",
+    "date_valeur": "2026-11-30",
+    "norme": "charte_fr",
+    "visite": "complete",
+    "date_visite": "2026-11-14"
+  },
+  "bien": {
+    "adresse": "Route de Clisson, 44120 Vertou (exemple)",
+    "type": "exception",
+    "surface": 420,
+    "annee_construction": "1860"
+  },
+  "exception": {
+    "format": "demeure",
+    "prix_m2": 7800,
+    "nb_references": 6,
+    "part_offres": 40,
+    "negociation": 8,
+    "dependances_m2": 120,
+    "dependances_coef": 0.3,
+    "parc_ha": 2.5,
+    "parc_prix_ha": 40000,
+    "delai_mois": 10,
+    "charges_detention": 36000,
+    "cout_neuf_m2": 3500,
+    "vetuste": 35,
+    "terrain": 300000
+  },
+  "droit": {"type": "pleine_propriete"}
+}

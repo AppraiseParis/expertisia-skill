@@ -32,7 +32,7 @@ les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mette
 | Bureaux | capitalisation du loyer de marché, corrigée du surloyer ou sous-loyer jusqu'à l'échéance | comparaison, actualisation des flux | couvert |
 | Hôtel (murs) | capitalisation du loyer de la méthode hôtelière (chiffre d'affaires hébergement × taux d'effort, recettes annexes) | résultat brut d'exploitation, prix par chambre, actualisation des flux | couvert |
 | EHPAD, clinique, résidence gérée (murs) | capitalisation du loyer normatif (chiffre d'affaires × taux d'effort de la branche) | résultat brut d'exploitation, prix par unité, actualisation des flux | couvert |
-| Bien d'exception | comparaison élargie | sol + construction | à venir (lot 7) |
+| Bien d'exception | comparaison élargie (offres ramenées de la négociation, dépendances, parc, coût de portage) | sol + construction sans poids, écartée pour un château | couvert |
 | Bien rural | somme des composantes (terres, vignes, forêt, bâti) | capitalisation des fermages | à venir (lot 8) |
 | Viager | valeur occupée, espérance de vie | bouquet et rente | à venir (lot 9) |
 
@@ -157,6 +157,13 @@ d'affaires des comptes (sinon prix unitaire, période et occupation), taux d'eff
 charges, taux, occupation ; en recoupement le résultat brut d'exploitation et le prix par unité.
 Les comptes se lisent dans les pièces ; taux d'effort et taux de capitalisation viennent de l'expert.
 Modèles : `exemples/dossier-hotel.json`, `exemples/dossier-exploitation.json`.
+
+Pour un **bien d'exception** (`"exception": {…}`, format demeure, chateau, propriete ou atypique),
+demandez à l'expert : prix de référence au m² tiré de ses références élargies et leur nombre, part
+d'offres et marge de négociation, surface et coefficient des dépendances, hectares et prix du parc,
+délai de vente excédentaire et charges annuelles de détention, travaux. Pour la vérification sol +
+construction (sauf château) : coût du neuf au m², vétusté, valeur du terrain. Modèle :
+`exemples/dossier-exception.json`.
 
 Les poids des méthodes suivent l'occupation (`bareme/ponderation.yaml` : 80/20 pour un bien libre,
 plage admise jusqu'à 90/10) ; l'expert peut les changer
