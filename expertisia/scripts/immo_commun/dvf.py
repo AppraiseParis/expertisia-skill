@@ -11,8 +11,9 @@ Les règles de nettoyage reprennent celles éprouvées dans Expertisia :
 - seules les ventes d'UN seul logement (avec ou sans dépendances) sont gardées : le prix
   d'une vente de plusieurs logements ne se partage pas ;
 - le filtrage se fait sur le prix au m², jamais sur le prix absolu ;
-- un prix anormalement bas (< 40 % de la médiane locale, dès 10 ventes) est écarté et
-  RENVOYÉ à part : un comparable disparu sans explication rend un rapport contestable.
+- les comparables sont CHOISIS (module `selection`) : filtres d'admission, score de
+  similarité, N meilleures ventes ; chaque vente proche non retenue est RENVOYÉE à part avec
+  sa raison : un comparable disparu sans explication rend un rapport contestable.
 
 Usage en ligne de commande :
   python -m immo_commun.dvf --lat 48.863 --lon 2.3685 \
@@ -34,6 +35,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import selection as S
+
 JEU = "5cc1b94a634f4165e96436c1"  # « Demandes de valeurs foncières géolocalisées », data.gouv.fr
 API_JEU = f"https://www.data.gouv.fr/api/1/datasets/{JEU}/"
 API_TABULAIRE = "https://tabular-api.data.gouv.fr/api/resources/{rid}/data/"
@@ -50,9 +53,6 @@ PAR_PAGE = 200          # maximum accepté par l'API tabulaire
 PAGES_MAX = 150         # garde-fou : 30 000 lignes par année et par zone
 AGENT = {"User-Agent": "immo-skill/0.2"}
 TYPES = {"appartement": "Appartement", "maison": "Maison"}
-SEUIL_PRIX_BAS = 0.40
-SEUIL_PRIX_HAUT = 2.50
-MIN_REF = 10
 R_TERRE = 6371000
 
 
@@ -296,63 +296,98 @@ def tendance_annuelle(ventes):
     return round(math.exp(pente) - 1, 4)
 
 
-def comparables(lignes, type_bien, lat=None, lon=None, rayon=500, surface=None, tolerance=0.30,
-                pieces=None, date_valeur=None, anterieures_seulement=False, rayon_max=2000, minimum=8):
-    """Sélectionne les comparables. Élargit le rayon par paliers tant qu'il y en a moins que `minimum`.
+def _distances(ventes, lat, lon):
+    for v in ventes:
+        v["distance_m"] = (round(distance_m(lat, lon, v["lat"], v["lon"]))
+                           if lat is not None and lon is not None and v["lat"] and v["lon"] else None)
+    return ventes
 
-    `anterieures_seulement` : en matière fiscale (succession, donation, IFI), seules les ventes
-    antérieures à la date de valeur sont admises par le juge.
+
+def comparables(lignes, type_bien, lat=None, lon=None, rayon=500, surface=None, tolerance=None,
+                pieces=None, date_valeur=None, anterieures_seulement=False, rayon_max=2000, minimum=None,
+                bien=None, selection=None, choix=None, motif_obligatoire=False, elargir_criteres=True):
+    """Choisit les comparables dans des lignes DVF (cf. module `selection`).
+
+    `bien` : caractéristiques du bien (surface, pieces, etage, cave, parking, densite) ; à défaut,
+    `surface` et `pieces`. `selection` : paramètres (selection.config(barème)). `choix` : inclusions
+    et exclusions forcées par identifiant de mutation. `anterieures_seulement` : en matière fiscale
+    (succession, donation, IFI), seules les ventes antérieures à la date de valeur sont admises.
     """
-    ventes = recomposer(lignes, type_bien)
-    dv = dt.date.fromisoformat(date_valeur) if date_valeur else dt.date.today()
-    if anterieures_seulement:
-        ventes = [v for v in ventes if dt.date.fromisoformat(v["date"]) <= dv]
-    if surface:
-        ventes = [v for v in ventes if surface * (1 - tolerance) <= v["surface"] <= surface * (1 + tolerance)]
-    if pieces:
-        ventes = [v for v in ventes if not v["pieces"] or abs(v["pieces"] - pieces) <= 1]
-    r = rayon
-    retenues = ventes
-    if lat is not None and lon is not None:
-        for v in ventes:
-            v["distance_m"] = round(distance_m(lat, lon, v["lat"], v["lon"])) if v["lat"] and v["lon"] else None
-        while True:
-            retenues = [v for v in ventes if v["distance_m"] is not None and v["distance_m"] <= r]
-            if len(retenues) >= minimum or r >= rayon_max:
-                break
-            r = min(rayon_max, int(r * 1.5))
-    ecartees = []
-    if len(retenues) >= MIN_REF:
-        med = statistics.median(v["prix_m2"] for v in retenues)
-        garde = []
-        for v in retenues:
-            if v["prix_m2"] < SEUIL_PRIX_BAS * med:
-                ecartees.append({**v, "motif": f"prix au m² < {int(SEUIL_PRIX_BAS*100)} % de la médiane locale ({round(med)} €/m²)"})
-            elif v["prix_m2"] > SEUIL_PRIX_HAUT * med:
-                ecartees.append({**v, "motif": f"prix au m² > {int(SEUIL_PRIX_HAUT*100)} % de la médiane locale ({round(med)} €/m²)"})
-            else:
-                garde.append(v)
-        retenues = garde
-    retenues.sort(key=lambda v: (v.get("distance_m") or 0, v["date"]))
-    return {"retenues": retenues, "ecartees": ecartees, "rayon_utilise_m": r, "elargi": r != rayon,
-            "date_valeur": dv.isoformat()}
+    bien = dict(bien or {})
+    bien.setdefault("type", type_bien)
+    if surface is not None:
+        bien.setdefault("surface", surface)
+    if pieces is not None:
+        bien.setdefault("pieces", pieces)
+    cfg = selection or S.config()
+    if minimum:
+        cfg = {**cfg, "nombre": {**cfg["nombre"], "valeur": {**cfg["nombre"]["valeur"], "min": minimum,
+                                                              "max": max(minimum, cfg["nombre"]["valeur"]["max"])}}}
+    ventes = _distances(recomposer(lignes, type_bien), lat, lon)
+    res = S.selectionner(ventes, bien, cfg, choix, rayon, rayon_max, date_valeur, anterieures_seulement,
+                         motif_obligatoire, elargir_criteres, tolerance)
+    res["candidats"] = ventes
+    res["tendance_marche"] = tendance_annuelle(res["contexte_ventes"])
+    return res
 
 
-def rechercher(type_bien, lat, lon, annees, rayon=500, rayon_max=2000, minimum=8, **criteres):
-    """Interroge DVF autour du bien et sélectionne les comparables.
+def rechercher(type_bien, lat, lon, annees, rayon=500, rayon_max=2000, minimum=None, **criteres):
+    """Interroge DVF autour du bien et choisit les comparables.
 
-    On ne demande d'abord que le carré du rayon de départ ; s'il manque des ventes, on élargit
-    par paliers (× 1,5) jusqu'à `rayon_max`, en réinterrogeant l'API à chaque palier.
-    `criteres` : surface, tolerance, pieces, date_valeur, anterieures_seulement (cf. comparables()).
+    On ne demande d'abord que le carré du rayon de départ ; s'il manque des ventes admises, on
+    élargit le rayon par paliers (× 1,5) jusqu'à `rayon_max` en réinterrogeant l'API, et
+    seulement ensuite on relâche l'ancienneté puis la surface.
+    `criteres` : cf. comparables() (surface, pieces, bien, selection, choix, date_valeur…).
     """
     r = rayon
+    elargis = []
     while True:
         lignes = charger(annees=annees, lat=lat, lon=lon, rayon=r)
-        res = comparables(lignes, type_bien, lat, lon, r, rayon_max=r, minimum=minimum, **criteres)
-        if len(res["retenues"]) >= minimum or r >= rayon_max:
-            res["elargi"] = r != rayon
+        dernier = r >= rayon_max
+        res = comparables(lignes, type_bien, lat, lon, r, rayon_max=r, minimum=minimum,
+                          elargir_criteres=dernier, **criteres)
+        if not res["insuffisant"] or dernier:
+            res["elargissements"] = elargis + res["elargissements"]
+            res["elargi"] = bool(res["elargissements"])
+            res["rayon_interroge_m"] = r
             return res
-        r = min(rayon_max, int(r * 1.5))
+        n = min(rayon_max, int(r * 1.5))
+        elargis.append(f"rayon porté de {r} à {n} m (nouvelle interrogation DVF)")
+        r = n
+
+
+def obtenir(bien, date_valeur, cache, dvf_fichiers=None, rayon=500, annees=None, selection=None, choix=None,
+            anterieures_seulement=False, motif_obligatoire=False, rayon_max=2000):
+    """Comparables du bien, avec un cache : les ventes interrogées sont gardées dans `cache`
+    (comparables.json) et la sélection est REFAITE à chaque appel, pour que le choix de l'expert
+    (inclusions, exclusions) s'applique sans réinterroger DVF.
+
+    Ancien format de cache (sans `candidats`) : relu tel quel.
+    """
+    import os
+    t = bien.get("type", "appartement")
+    kw = dict(bien=bien, selection=selection, choix=choix, date_valeur=date_valeur,
+              anterieures_seulement=anterieures_seulement, motif_obligatoire=motif_obligatoire)
+    if cache and os.path.exists(cache):
+        with open(cache, encoding="utf-8") as f:
+            prec = json.load(f)
+        if "candidats" not in prec:
+            return prec
+        r_int = prec.get("rayon_interroge_m") or rayon_max
+        res = S.selectionner(prec["candidats"], {**bien, "type": t}, selection or S.config(), choix, rayon,
+                             r_int, date_valeur, anterieures_seulement, motif_obligatoire)
+        res["candidats"] = prec["candidats"]
+        res["rayon_interroge_m"] = prec.get("rayon_interroge_m")
+        res["tendance_marche"] = tendance_annuelle(res["contexte_ventes"])
+    elif dvf_fichiers:  # lignes déjà obtenues (MCP data.gouv.fr, fichier fourni) : pas d'appel réseau
+        res = comparables(lire(dvf_fichiers), t, bien["lat"], bien["lon"], rayon, rayon_max=rayon_max, **kw)
+    else:  # API tabulaire data.gouv.fr, carré autour du bien
+        an = int(str(date_valeur or dt.date.today().isoformat())[:4])
+        res = rechercher(t, bien["lat"], bien["lon"], annees or range(an - 3, an + 1), rayon, rayon_max, **kw)
+    if cache:
+        with open(cache, "w", encoding="utf-8") as f:
+            json.dump(res, f, ensure_ascii=False, indent=1)
+    return res
 
 
 def indexer(ventes, taux_annuel, date_valeur):
@@ -387,9 +422,15 @@ def main(argv=None):
     ap.add_argument("--pieces", type=int)
     ap.add_argument("--date-valeur")
     ap.add_argument("--anterieures", action="store_true", help="seulement les ventes antérieures à la date de valeur")
+    ap.add_argument("--nombre", help="nombre de comparables visé, min-max (ex. 10-15)")
+    ap.add_argument("--exclure", nargs="*", default=[], help="identifiant=motif : vente écartée")
+    ap.add_argument("--inclure", nargs="*", default=[], help="identifiant[=motif] : vente imposée")
     ap.add_argument("--sortie", help="fichier JSON de sortie (sinon stdout)")
     a = ap.parse_args(argv)
-    crit = dict(surface=a.surface, pieces=a.pieces, date_valeur=a.date_valeur, anterieures_seulement=a.anterieures)
+    choix = {"exclure": dict((x.split("=", 1) + [""])[:2] for x in a.exclure),
+             "inclure": dict((x.split("=", 1) + [""])[:2] for x in a.inclure)}
+    crit = dict(surface=a.surface, pieces=a.pieces, date_valeur=a.date_valeur, anterieures_seulement=a.anterieures,
+                selection=S.config(nombre=a.nombre.split("-") if a.nombre else None), choix=choix)
     if a.fichiers:
         res = comparables(lire(a.fichiers), a.type, a.lat, a.lon, a.rayon, **crit)
     elif a.lat is not None and a.lon is not None:
@@ -398,14 +439,14 @@ def main(argv=None):
         res = comparables(charger(a.commune, _annees(a.annees)), a.type, None, None, a.rayon, **crit)
     else:
         ap.error("--lat/--lon, --commune ou --fichiers requis")
-    res["tendance_annuelle"] = tendance_annuelle(res["retenues"])
     res["statistiques"] = statistiques(res["retenues"])
     txt = json.dumps(res, ensure_ascii=False, indent=2)
     if a.sortie:
         with open(a.sortie, "w", encoding="utf-8") as f:
             f.write(txt)
         s = res["statistiques"]
-        print(f"{s.get('n', 0)} comparables (rayon {res['rayon_utilise_m']} m), médiane {s.get('mediane')} €/m² → {a.sortie}")
+        print(S.presenter(res))
+        print(f"Médiane des {s.get('n', 0)} ventes retenues : {s.get('mediane')} €/m² → {a.sortie}")
     else:
         print(txt)
 

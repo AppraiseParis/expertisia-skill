@@ -95,6 +95,9 @@ def verifier(b):
     for p, e in (b.get("parametres") or {}).items():
         if isinstance(e, dict) and "valeur" in e:
             _verifier_entree(f"parametres.{p}", e, "valeur", erreurs)
+    if b.get("selection"):
+        from . import selection as S
+        erreurs += S.verifier(S.config(b))
     return erreurs
 
 

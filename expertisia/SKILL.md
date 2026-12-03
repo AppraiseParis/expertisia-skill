@@ -66,8 +66,8 @@ python scripts/expertise.py dossier.json --sortie sortie/
 
 Le script géocode l'adresse, interroge l'API de data.gouv.fr pour les ventes DVF autour du bien
 (cinq dernières années, rien n'est téléchargé),
-garde les ventes d'un seul logement comparables, écarte les prix aberrants en les listant, et
-n'admet que les ventes antérieures à la date de valeur quand la finalité est fiscale.
+choisit les 10 à 15 ventes les plus semblables au bien (étape suivante) et n'admet que les
+ventes antérieures à la date de valeur quand la finalité est fiscale.
 
 **Sans accès réseau** (ChatGPT, poste fermé) : récupérez les ventes avec le MCP public de
 data.gouv.fr, enregistrez les réponses dans des fichiers, puis ajoutez au dossier
@@ -82,18 +82,42 @@ rapport sort sans ces rubriques.
 Le script s'arrête si une décote sort de sa plage ou manque de justification, ou si un
 coefficient du barème est forcé hors plage sans justification : relayez le message tel quel.
 
-### 4. Présenter le résultat
+### 4. Choisir les comparables
+Le script choisit lui-même les ventes de comparaison ; vous présentez sa sélection à l'expert.
+Depuis `scripts/` : `python -c "import json; from immo_commun import selection as S; print(S.presenter(json.load(open('../sortie/comparables.json'))))"`
+affiche les ventes retenues, leur score et la raison du choix. Montrez-les, avec le nombre de
+ventes du secteur et les élargissements éventuels.
+
+Vous pouvez **proposer** d'écarter une vente pour un motif factuel que vous constatez : même
+adresse vendue deux fois en peu de temps, prix sans rapport avec la surface, vente d'un lot
+atypique visible dans l'adresse. Vous ne choisissez **jamais** une vente pour rapprocher la
+valeur d'un chiffre, ni ne proposez une exclusion parce qu'une vente « tire la valeur ».
+L'expert décide ; son choix va dans le dossier, motif obligatoire :
+`"comparables_choix": {"exclure": {"<id_mutation>": "motif"}, "inclure": {"<id_mutation>": "motif"}}`.
+Relancez le script : la sélection est refaite à partir des ventes déjà interrogées, sans nouvel
+appel à DVF, et la vente suivante prend la place de celle qui sort.
+
+### 5. Étude de marché
+Si vous avez une recherche web, rédigez une note sur la commune ou le quartier du bien (tendance des prix, délais de vente, tension locative, projets urbains).
+Chaque chiffre porte un renvoi `[n]` à une source nommée et datée, avec son URL. Pas de chiffre
+sans source, aucune estimation de la valeur ou du loyer du bien. Écrivez le résultat dans
+`marche.json`, à côté du dossier : `{"texte": "… [1] …", "sources": [{"titre": "…", "url": "https://…", "date": "AAAA-MM"}]}`,
+puis relancez le script : la rubrique « Analyse du marché » apparaît au rapport. Une
+note irrecevable est refusée avec la raison. Sans recherche web, passez cette étape ; en ligne de
+commande, `python -m immo_commun.marche --skill expertisia --commune "…"` le fait si une clé est configurée.
+
+### 6. Présenter le résultat
 Lisez `sortie/resultat.json` et rendez compte en quelques lignes : valeur retenue et fourchette,
 méthodes et leurs poids, nombre de comparables et rayon, ajustements qui pèsent le plus, indice
 de fiabilité, réserves ajoutées, extraits non vérifiés. Proposez de revoir un ajustement ; à chaque changement, relancez le script.
 
-### 5. Reproduire le rapport du cabinet
+### 7. Reproduire le rapport du cabinet
 Si l'utilisateur fournit un de ses rapports (PDF, Word), suivez `references/reproduire-un-modele.md` :
 il en sort `modeles/mon-modele.yaml` (rubriques, intitulés, textes fixes, réserves recopiées)
 et `modeles/ma-marque.yaml` (identité, logo, couleurs, signataire). Sinon, utilisez
 `modeles/modele-defaut.yaml` et demandez au moins le nom du cabinet et du signataire.
 
-### 6. Exporter
+### 8. Exporter
 ```bash
 cd scripts
 python -m immo_commun.rapport ../sortie/rapport.json --modele ../modeles/modele-defaut.yaml \

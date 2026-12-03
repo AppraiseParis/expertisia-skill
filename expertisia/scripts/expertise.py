@@ -29,6 +29,8 @@ import yaml  # noqa: E402
 from immo_commun import bareme as B  # noqa: E402
 from immo_commun import comparaison as C  # noqa: E402
 from immo_commun import dvf as D  # noqa: E402
+from immo_commun import marche as M  # noqa: E402
+from immo_commun import selection as S  # noqa: E402
 from immo_commun.rapport import euros, nombre, pct  # noqa: E402
 
 FISCALES = {"succession", "donation", "ifi", "fiscale"}
@@ -172,22 +174,16 @@ def main(argv=None):
         if not g:
             sys.exit("Adresse introuvable : précisez-la ou donnez lat/lon/code_commune.")
         bien.update(lat=g["lat"], lon=g["lon"], code_commune=g["code_commune"], adresse_normalisee=g["label"])
-    if os.path.exists(cf):
-        with open(cf, encoding="utf-8") as f:
-            comps = json.load(f)
-    else:
-        an = int(date_valeur[:4])
-        crit = dict(surface=bien["surface"], pieces=bien.get("pieces"), date_valeur=date_valeur,
-                    anterieures_seulement=fiscale)
-        fichiers = dos.get("dvf_fichiers") or dos.get("dvf_csv")
-        if fichiers:  # lignes déjà obtenues (MCP data.gouv.fr) : pas d'appel réseau
-            comps = D.comparables(D.lire(fichiers), bien.get("type", "appartement"), bien["lat"], bien["lon"],
-                                  dos.get("rayon", 500), **crit)
-        else:  # API tabulaire data.gouv.fr, carré autour du bien
-            comps = D.rechercher(bien.get("type", "appartement"), bien["lat"], bien["lon"],
-                                 range(an - 4, an + 1), dos.get("rayon", 500), **crit)
-        with open(cf, "w", encoding="utf-8") as f:
-            json.dump(comps, f, ensure_ascii=False, indent=1)
+    # Choix des comparables : filtres + score de similarité (barème `selection`), puis le choix de
+    # l'expert (dossier `comparables_choix`). Une exclusion sans motif est refusée.
+    choix = dos.get("comparables_choix") or {}
+    an = int(date_valeur[:4])
+    try:
+        comps = D.obtenir(bien, date_valeur, cf, dos.get("dvf_fichiers") or dos.get("dvf_csv"), dos.get("rayon", 500),
+                          range(an - 4, an + 1), S.config(b, choix.get("nombre")), choix,
+                          anterieures_seulement=fiscale, motif_obligatoire=True)
+    except S.ChoixRefuse as e:
+        sys.exit(f"Choix des comparables refusé : {e}")
 
     res = C.evaluer(bien, comps, b, date_valeur)
     P = b["parametres"]
@@ -413,10 +409,30 @@ def main(argv=None):
     for c in res["comparables"]:
         par_an.setdefault(c["date"][:4], []).append(c.get("prix_m2"))
     marche_an = [[an, str(len(xs)), nombre(statistics.median(xs))] for an, xs in sorted(par_an.items())]
+    sel, ml = res.get("selection") or {}, res.get("marche")
+    cr = sel.get("criteres") or {}
+    paires_sel = []
+    if cr:
+        paires_sel = [
+            ["Choix des comparables", f"les {st['n']} ventes les plus semblables (score de similarité), parmi les ventes "
+                                      f"d'un seul logement du même type à moins de {cr['rayon_m']} m, de moins de "
+                                      f"{cr['anciennete_mois']} mois, de surface à ± {round(cr['surface_tolerance'] * 100)} %"],
+            ["Secteur", f"{sel.get('densite')} ({sel.get('densite_source')})"]]
+        if sel.get("elargissements"):
+            paires_sel.append(["Élargissements", " ; ".join(sel["elargissements"])])
+        ch = sel.get("choix") or {}
+        if ch.get("exclure") or ch.get("inclure"):
+            paires_sel.append(["Choix de l'expert", f"{len(ch.get('exclure') or {})} vente(s) écartée(s), "
+                                                    f"{len(ch.get('inclure') or {})} imposée(s), motifs en annexe"])
+    if ml and ml["stats"].get("n"):
+        paires_sel.append(["Contexte de marché", f"{ml['n']} ventes du même type dans {ml['rayon_m']} m "
+                                                 f"({ml['periode'][0][:7]} à {ml['periode'][1][:7]}), médiane "
+                                                 f"{nombre(ml['stats']['mediane'])} €/m² non indexée (hors prix aberrants)"])
     marche = [{"type": "cles", "paires": [
-        ["Ventes comparables retenues", f"{st['n']} ventes d'un seul logement, rayon {res['rayon_m']} m, surfaces ± 30 %"],
-        ["Période des ventes", f"{min(par_an)} à {max(par_an)}" if par_an else "—"],
-        ["Médiane indexée à la date de valeur", f"{nombre(res['prix_m2_base'])} €/m² (Q1 {nombre(st['q1'])} · Q3 {nombre(st['q3'])})"],
+        ["Ventes comparables retenues", f"{st['n']} ventes" if paires_sel else
+         f"{st['n']} ventes d'un seul logement, rayon {res['rayon_m']} m"]] + paires_sel + [
+        ["Période des ventes retenues", f"{min(par_an)} à {max(par_an)}" if par_an else "—"],
+        ["Médiane des ventes retenues, indexée à la date de valeur", f"{nombre(res['prix_m2_base'])} €/m² (Q1 {nombre(st['q1'])} · Q3 {nombre(st['q3'])})"],
         ["Dispersion (écart interquartile / médiane)", pct(res.get("dispersion"), 0, False)],
         ["Tendance annuelle retenue", pct(res.get("indexation"), 2)],
         ["Zone de marché", f"{zone} ({res['zone_source']})"]]},
@@ -602,16 +618,21 @@ def main(argv=None):
                         s.get("statut") or ("vérifiée" if s.get("verifiee") else "non vérifiée"),
                         str(n_extrait.get(k, "—"))] for k, s in srcs.items()],
             "largeurs": [0.13, 0.19, 0.07, 0.38, 0.15, 0.08]}]}
-    comp_bl = [C.tableau_comparables(res["comparables"], n=30, numeros=True)]
+    comp_bl = [C.tableau_selection(res["comparables"], n=30) if any("score" in c for c in res["comparables"])
+               else C.tableau_comparables(res["comparables"], n=30, numeros=True)]
     if cartes.get("comparables"):
         comp_bl.insert(0, {"type": "image", "chemin": cartes["comparables"], "hauteur_max_mm": 110,
                            "legende": "Ventes retenues, numérotées comme dans le tableau. Repère rouge : le bien. Fond : Plan IGN."})
     if res["ecartees"]:
-        comp_bl.append({"type": "tableau", "colonnes": ["Date", "Adresse", "€/m²", "Motif d'exclusion"],
-                        "lignes": [[e["date"], e["adresse"][:45], nombre(e["prix_m2"]), e["motif"]] for e in res["ecartees"][:20]],
-                        "largeurs": [0.12, 0.38, 0.1, 0.4],
-                        "note": f"{len(res['ecartees'])} vente(s) écartée(s) — montrées pour que rien ne disparaisse sans explication."})
+        comp_bl.append({"type": "texte", "texte": "<b>Ventes proches non retenues</b>"})
+        comp_bl.append(C.tableau_ecartees(res["ecartees"], 25))
     secs["annexe_comparables"] = {"titre": "Annexe — Ventes de comparaison", "blocs": comp_bl}
+    try:  # étude de marché sourcée (marche.json), rubrique omise sans fichier
+        note = M.charger(M.chemin(a.dossier, a.sortie, dos.get("marche")))
+    except ValueError as e:
+        sys.exit(f"Étude de marché refusée : {e}")
+    if note:
+        secs["analyse_marche"] = M.rubrique(note, "expertisia")
     rapport = {"titre": dos.get("titre") or "Rapport d'expertise en valeur vénale",
                "sous_titre": adresse,
                "reference": mission.get("reference"), "date": dt.date.today().strftime("%d/%m/%Y"),
