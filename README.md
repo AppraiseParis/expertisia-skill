@@ -174,9 +174,36 @@ La comparaison directe est la méthode principale. La capitalisation du revenu e
 
 L'actualisation des flux (DCF, `scripts/dcf.py`) projette les revenus nets sur la durée de détention, ajoute la revente au taux de sortie, frais de cession déduits, et actualise le tout au taux exigé. Toutes les hypothèses viennent de l'expert ; il en manque une, le calcul s'arrête et dit laquelle. L'horizon recommandé va de 6 à 10 ans, et au-delà le rapport émet une réserve. Le rapport donne le tableau des flux année par année et la part de la revente dans la valeur. Pour un logement, le DCF reste un recoupement sans poids ; pour un immeuble de rapport, l'expert peut en faire la méthode principale. Le module reprend à l'euro près celui de l'application Expertisia, vérifié sur quatre jeux d'hypothèses.
 
-## Reproduire votre rapport
+## Personnaliser le rapport
 
-Donnez au skill un rapport que vous avez déjà rendu. Il en tire deux fichiers : `modeles/mon-modele.yaml` (rubriques et leur ordre, intitulés, textes fixes, réserves recopiées mot pour mot) et `modeles/ma-marque.yaml` (coordonnées, logo, couleurs, signataire). Les rapports suivants reprennent cette trame. La méthode est décrite dans `references/reproduire-un-modele.md`.
+Le PDF reprend par défaut la présentation du rapport que l'application Expertisia exporte : même page de garde, mêmes polices, mêmes couleurs, mêmes tableaux. Vous n'avez rien à régler pour l'obtenir. Trois fichiers permettent de le mettre à votre image.
+
+### Votre profil, enregistré une fois
+
+Votre nom, vos coordonnées, vos numéros (SIRET, carte professionnelle ou RSAC), votre assurance RCP, vos logos et votre signature vivent dans un seul fichier : `~/.config/immo-skills/marque.yaml`, c'est-à-dire le dossier `.config/immo-skills` de votre dossier personnel. Au premier rapport, le skill vous demande si vous voulez personnaliser vos rapports. Si vous répondez oui, il vous pose les questions et enregistre le profil. Si vous répondez non, il utilise le thème par défaut, ne vous reposera plus la question (il le note dans `~/.config/immo-skills/etat.yaml`) et vous rappelle d'une ligne que vous pouvez personnaliser à tout moment en le demandant. Une fois le profil créé, chaque rapport le reprend sans rien redemander, et les trois skills (avm, expertisia, renta) partagent le même profil. Pour le changer, dites-le simplement : « change mon adresse », « voici mon nouveau logo ». Le patron du fichier est `expertisia/modeles/marque-exemple.yaml` (données fictives).
+
+### Couleurs, logo, police et style
+
+Dans ce même fichier :
+
+- `logo` : l'image de votre logo (PNG ou JPG) ;
+- `couleur_principale` et `couleur_secondaire` : vos couleurs, à la place de celles du thème (titres, fonds de tableau) ;
+- `police` : le nom d'une police installée sur votre ordinateur ;
+- `css` : une feuille de style à vous, appliquée après le thème, pour aller plus loin (marges, tailles, encadrés).
+
+Sans ces lignes, le thème par défaut s'applique tel quel.
+
+### Les rubriques et leur ordre
+
+Le fichier de modèle (`modeles/modele-defaut.yaml`) règle ce que contient le rapport : quelles rubriques, dans quel ordre, avec quels intitulés, et les textes qui reviennent à chaque fois (réserves, mentions). Copiez-le sous le nom `modeles/mon-modele.yaml` pour le modifier. Vous pouvez aussi donner au skill un rapport que vous avez déjà rendu : il en recopie la trame dans ce fichier, réserves comprises, mot pour mot (méthode dans `references/reproduire-un-modele.md`).
+
+### Reprendre le style d'un de vos rapports
+
+À venir : vous donnerez au skill un PDF de vos rapports, et il en reprendra la mise en page (couleurs, polices, disposition) dans une feuille de style à votre nom.
+
+### Ce qu'il faut pour le PDF
+
+Le PDF est produit à partir d'une page HTML. Le moteur utilisé est WeasyPrint, installé par `requirements.txt` ; sur Mac, il a besoin de la bibliothèque Pango (`brew install pango`), et sur Linux des paquets Pango habituels. À défaut, le skill se sert de Chrome ou Chromium s'il en trouve un sur l'ordinateur (la variable `IMMO_CHROME` peut indiquer son chemin). Sans aucun des deux, il produit une version plus simple de la mise en page avec reportlab, et le dit. L'option `--html fichier.html` garde aussi la page HTML, qui s'ouvre dans un navigateur.
 
 ## Ligne de commande et données DVF
 
@@ -333,7 +360,7 @@ Les types calculés sont ceux du tableau « Biens couverts » ; les autres arrê
 
 ## Le socle commun
 
-`expertisia/scripts/immo_commun/` est partagé par les trois skills (Renta, AVM, Expertisia) et recopié à l'identique dans chacun pour qu'ils s'installent seuls. Il contient l'interrogation des ventes DVF, le géocodage, le chargement du barème YAML, la consigne de lecture des pièces, l'export PDF et Excel et l'envoi par e-mail. Il porte aussi le choix des comparables (`selection.py`) l'étude de marché (`marche.py`) et les données publiques (`donnees.py`). Sa version est dans `immo_commun/VERSION`. Une correction faite ici doit être reportée dans les deux autres dépôts.
+`expertisia/scripts/immo_commun/` est partagé par les trois skills (Renta, AVM, Expertisia) et recopié à l'identique dans chacun pour qu'ils s'installent seuls. Il contient l'interrogation des ventes DVF, le géocodage, le chargement du barème YAML, la consigne de lecture des pièces, l'export PDF (thèmes `rapport_html.py` et `themes/`, polices sous licence OFL) et Excel et l'envoi par e-mail. Il porte aussi le choix des comparables (`selection.py`) l'étude de marché (`marche.py`) et les données publiques (`donnees.py`). Sa version est dans `immo_commun/VERSION`. Une correction faite ici doit être reportée dans les deux autres dépôts.
 
 ## Tests
 

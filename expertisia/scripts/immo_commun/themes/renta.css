@@ -1,0 +1,83 @@
+/* Thème Renta : celui du rapport d'investissement que l'application Renta exporte (Helvetica,
+   titres indigo, encadrés à filet gauche, tableaux à grille fine, une rubrique par page).
+   La marque de l'utilisateur (couleur_principale, couleur_secondaire, police, css) s'applique
+   par-dessus : voir « Personnaliser le rapport » dans le README. */
+@page { size: A4; margin: 22mm 18mm 22mm 18mm; }
+:root {
+  --accent: #4f46e5; --accent-2: #06b6d4; --encre: #1e1b4b; --texte: #1a1a2e;
+  --fond: #f1f5f9; --fond-entete: #eef2ff; --entete: #3730a3; --filet: #e2e8f0; --sec: #64748b;
+  --corps: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --titres: var(--corps);
+  --taille: 11pt;
+}
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* Comme dans l'application : la marge de la page et, en plus, un retrait du corps. */
+body { font-family: var(--corps); font-size: var(--taille); line-height: 1.55; color: var(--texte); margin: 0; padding: 18mm; }
+p { margin: 0 0 8pt; }
+h2 { font-family: var(--titres); font-size: 14pt; font-weight: 700; margin: 0 0 10pt; color: var(--accent); border-bottom: 2px solid var(--fond-entete); padding-bottom: 4pt; }
+h3 { font-size: 12pt; font-weight: 700; margin: 14pt 0 6pt; color: var(--encre); }
+ul { margin: 0 0 8pt; padding-left: 16pt; }
+li { margin: 0 0 3pt; }
+.pied { font-size: 8pt; color: #94a3b8; }
+
+/* Une rubrique par page, comme dans l'application. */
+.sec { page-break-before: always; }
+.cover + .sec { page-break-before: avoid; }
+
+/* Page de garde */
+.cover { page: couverture; page-break-after: always; min-height: 214mm; display: flex; flex-direction: column; }
+.cover .brand { display: flex; align-items: center; gap: 12px; }
+.cover .logo { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); display: inline-block; }
+.cover .brand img { max-height: 48px; max-width: 180px; }
+.cover h1 { font-family: var(--titres); font-size: 22pt; margin: 0; font-weight: 800; letter-spacing: -.02em; color: var(--texte); }
+.cover .accent { color: var(--accent-2); }
+.cover .coordonnees { margin-top: 10pt; font-size: 9.5pt; line-height: 1.6; color: var(--sec); }
+.cover .vide { flex: 1; }
+.cover .doc-title { font-family: var(--titres); font-size: 26pt; font-weight: 800; margin-bottom: 8pt; line-height: 1.15; }
+.cover .doc-addr { font-size: 14pt; color: #334155; }
+.cover .doc-sub { font-size: 12pt; color: var(--sec); }
+.cover .valeur-box { margin-top: 22pt; }
+.cover .date { margin-top: 24pt; font-size: 11pt; color: var(--sec); }
+
+/* Sommaire */
+.toc-l { margin: 0; padding-left: 18pt; font-size: 11pt; }
+.toc-l > li { margin: 3pt 0; font-weight: 600; }
+
+/* Encadrés et valeur */
+.headline { background: #f8fafc; border-left: 4px solid var(--accent); padding: 10pt 12pt; margin: 8pt 0; }
+.valeur-box { background: #f8fafc; border-left: 4px solid var(--accent); padding: 12pt 14pt; margin: 8pt 0 14pt; }
+.valeur-box .libelle { font-size: 10pt; font-weight: 600; color: var(--sec); text-transform: none; }
+.valeur-box .montant { font-size: 26pt; font-weight: 800; letter-spacing: -.02em; color: var(--encre); line-height: 1.2; }
+.valeur-box .fourchette { font-size: 10.5pt; color: #334155; margin-top: 2pt; }
+.valeur-box .mention { font-size: 9.5pt; color: var(--sec); margin-top: 4pt; }
+
+/* Tableaux */
+table.data { width: 100%; border-collapse: collapse; margin: 8pt 0; font-size: 10.5pt; }
+table.data th, table.data td { border: 1px solid var(--filet); padding: 5pt 9pt; text-align: left; vertical-align: top; }
+table.data th { background: var(--fond); font-weight: 600; }
+table.data thead th { background: var(--fond-entete); color: var(--entete); }
+table.data.dense { font-size: 8pt; }
+table.data.dense th, table.data.dense td { padding: 3pt 4pt; }
+table.data td.num, table.data th.num { text-align: right; white-space: nowrap; }
+/* Largeurs de colonnes données par le calcul : elles priment sur le contenu. */
+table.data.fixe { table-layout: fixed; }
+table.data td.date { white-space: nowrap; }
+table.data th.num { white-space: normal; }
+.small, .note, .legende { font-size: 9.5pt; color: var(--sec); }
+.note, .legende { margin: 2pt 0 10pt; }
+
+figure { margin: 6pt 0 12pt; }
+figure img { max-width: 100%; border-radius: 6px; }
+.extrait { border-left: 4px solid var(--fond-entete); padding-left: 10pt; margin: 0 0 14pt; }
+.extrait .citation { font-style: italic; font-size: 9.5pt; color: var(--sec); }
+.extrait img { border: 1px solid var(--filet); max-height: 75mm; max-width: 100%; }
+.signature { margin-top: 18pt; font-size: 10.5pt; }
+.signature img { max-height: 20mm; max-width: 50mm; display: block; margin-top: 4pt; }
+.footer { font-size: 9pt; color: #94a3b8; text-align: center; margin-top: 30pt; border-top: 1px solid var(--filet); padding-top: 8pt; }
+.saut { page-break-after: always; }
+img { max-width: 100%; }
+
+h2, h3 { page-break-after: avoid; break-after: avoid; }
+tr { page-break-inside: avoid; }
+table.data thead { display: table-header-group; }
+.valeur-box, .headline, figure, .extrait, .signature { page-break-inside: avoid; }

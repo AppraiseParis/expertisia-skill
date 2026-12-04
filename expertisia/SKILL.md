@@ -263,17 +263,23 @@ de fiabilité, réserves ajoutées, extraits non vérifiés. Proposez de revoir 
 
 ### 7. Reproduire le rapport du cabinet
 Si l'utilisateur fournit un de ses rapports (PDF, Word), suivez `references/reproduire-un-modele.md` :
-il en sort `modeles/mon-modele.yaml` (rubriques, intitulés, textes fixes, réserves recopiées)
-et `modeles/ma-marque.yaml` (identité, logo, couleurs, signataire). Sinon, utilisez
-`modeles/modele-defaut.yaml` et demandez au moins le nom du cabinet et du signataire.
+il en sort `modeles/mon-modele.yaml` (rubriques, intitulés, textes fixes, réserves recopiées).
+Sinon, utilisez `modeles/modele-defaut.yaml`.
+
+Le rapport prend l'identité du profil enregistré (`~/.config/immo-skills/marque.yaml`), sans
+`--marque`. S'il n'existe pas, demandez une seule fois si l'utilisateur veut personnaliser ses rapports,
+selon le parcours de `references/profil.md` (oui : créer le profil ; non : thème par défaut,
+question notée dans `~/.config/immo-skills/etat.yaml` et rappel d'une ligne à la livraison). Le thème du
+PDF est celui de l'application Expertisia ; la marque s'applique par-dessus.
 
 ### 8. Exporter
 ```bash
 cd scripts
 python -m immo_commun.rapport ../sortie/rapport.json --modele ../modeles/modele-defaut.yaml \
-    --marque ../modeles/marque-exemple.yaml --pdf ../sortie/rapport.pdf --xlsx ../sortie/rapport.xlsx
+    --pdf ../sortie/rapport.pdf --xlsx ../sortie/rapport.xlsx
 ```
-Le PDF numérote « page n / total ». L'Excel reprend la liste complète des comparables.
+Le PDF numérote « page n / total » et dit quel moteur l'a produit (« reportlab » : mise en page
+simplifiée, moteur HTML absent). L'Excel reprend la liste complète des comparables.
 Pour un envoi par e-mail, voir `references/envoi.md` : rien ne part sans l'accord explicite de l'utilisateur.
 
 ## Ajuster le barème

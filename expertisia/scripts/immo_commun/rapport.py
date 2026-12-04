@@ -1,4 +1,8 @@
-"""Mise en forme d'un rapport : PDF (reportlab) et Excel (openpyxl).
+"""Mise en forme d'un rapport : PDF et Excel (openpyxl).
+
+Le PDF reprend le thème des rapports que les applications exportent (voir rapport_html.py) et
+passe par un moteur HTML (WeasyPrint, sinon Chrome ou Chromium). Sans moteur, une mise en page
+reportlab plus sobre prend le relais.
 
 Trois fichiers entrent en jeu, et c'est voulu :
   rapport.json  le CONTENU, produit par le script de calcul (chiffres, tableaux, textes)
@@ -6,15 +10,21 @@ Trois fichiers entrent en jeu, et c'est voulu :
                 Un professionnel peut décrire ici la trame de son propre rapport.
   marque.yaml   l'IDENTITÉ : nom, coordonnées, logo, couleurs, signataire.
 
-Usage : python -m immo_commun.rapport rapport.json --modele modele.yaml --marque marque.yaml \
+Usage : python -m immo_commun.rapport rapport.json --modele modele.yaml [--marque marque.yaml] \
             --pdf avis.pdf --xlsx avis.xlsx
+
+Le fichier de marque est cherché dans cet ordre : --marque, la variable IMMO_MARQUE, puis le profil
+enregistré ~/.config/immo-skills/marque.yaml (partagé par les trois skills).
 """
+from pathlib import Path
 import argparse
 import datetime as dt
 import json
 import os
 import re
 import sys
+
+PROFIL = Path.home() / ".config" / "immo-skills" / "marque.yaml"
 
 try:
     import yaml
@@ -102,8 +112,15 @@ def _liste(x):
 
 
 def _remplir(texte, ctx):
-    """Remplace {cle} par sa valeur (marque, rapport) ; laisse intactes les clés inconnues."""
-    return re.sub(r"\{([a-z_\.]+)\}", lambda m: str(_chemin(ctx, m.group(1), m.group(0))), str(texte))
+    """Remplace {cle} par sa valeur (marque, rapport). Une clé de marque absente est retirée (avec le
+    séparateur qui la précédait en fin de texte) ; les autres clés inconnues restent intactes."""
+    def val(m):
+        v = _chemin(ctx, m.group(1), None)
+        if v is None:  # une mention absente de la marque disparaît au lieu de s'afficher entre accolades
+            return "" if m.group(1).startswith("marque.") else m.group(0)
+        return str(v)
+    t = re.sub(r"\{([a-z_\.]+)\}", val, str(texte))
+    return re.sub(r"(\s[—·|-])+\s*$", "", t).strip()
 
 
 def _chemin(d, chemin, defaut):
@@ -115,8 +132,50 @@ def _chemin(d, chemin, defaut):
     return d
 
 
+def chemin_marque(chemin=None):
+    """Le fichier de marque à utiliser : --marque, puis IMMO_MARQUE, puis le profil enregistré."""
+    for c in (chemin, os.environ.get("IMMO_MARQUE"), str(PROFIL)):
+        if c and os.path.exists(os.path.expanduser(c)):
+            return os.path.expanduser(c)
+        if c and c in (chemin, os.environ.get("IMMO_MARQUE")):
+            sys.exit(f"Fichier de marque introuvable : {c}")
+    return None
+
+
+def charger_marque(chemin=None):
+    """Lit la marque et rend absolus les chemins qu'elle contient (logos, signature, feuille de style),
+    relatifs au dossier du fichier de marque."""
+    c = chemin_marque(chemin)
+    marque = _yaml(c) if c else {}
+    base = os.path.dirname(os.path.abspath(c)) if c else os.getcwd()
+
+    def absolu(d, k):
+        if isinstance(d, dict) and d.get(k) and not os.path.isabs(os.path.expanduser(str(d[k]))):
+            d[k] = os.path.join(base, str(d[k]))
+        elif isinstance(d, dict) and d.get(k):
+            d[k] = os.path.expanduser(str(d[k]))
+
+    for k in ("logo", "css"):
+        absolu(marque, k)
+    absolu(marque.get("signataire"), "image")
+    absolu(marque.get("assurance"), "logo")
+    return marque
+
+
 # ── PDF ─────────────────────────────────────────────────────────────────────
-def pdf(rapport, modele, marque, sortie):
+def pdf(rapport, modele, marque, sortie, html=None):
+    """PDF au thème du site par un moteur HTML ; à défaut, mise en page reportlab."""
+    from immo_commun import rapport_html
+    moteur = rapport_html.pdf(rapport, modele, marque, sortie, html_sortie=html)
+    if moteur:
+        return sortie, moteur
+    print("Aucun moteur HTML vers PDF (WeasyPrint, Chrome ou Chromium) : mise en page simplifiée (reportlab).",
+          file=sys.stderr)
+    return pdf_reportlab(rapport, modele, marque, sortie), "reportlab"
+
+
+def pdf_reportlab(rapport, modele, marque, sortie):
+    from immo_commun.rapport_html import coordonnees
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_RIGHT
     from reportlab.lib.pagesizes import A4
@@ -210,8 +269,7 @@ def pdf(rapport, modele, marque, sortie):
         entete.append(img)
     else:
         entete.append(P(f"<b>{marque.get('nom', '')}</b>"))
-    coord = "<br/>".join(x for x in (marque.get("adresse"), marque.get("telephone"), marque.get("email"),
-                                       marque.get("site"), marque.get("mentions_legales")) if x)
+    coord = "<br/>".join(coordonnees(marque))
     entete.append(Paragraph(propre(coord), S["droite"]))
     t = Table([entete], colWidths=[larg * 0.5, larg * 0.5])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
@@ -423,17 +481,21 @@ def main(argv=None):
     ap.add_argument("--marque")
     ap.add_argument("--pdf")
     ap.add_argument("--xlsx")
+    ap.add_argument("--html", help="garde aussi le rapport en HTML (s'ouvre dans un navigateur)")
     a = ap.parse_args(argv)
     with open(a.rapport, encoding="utf-8") as f:
         rap = json.load(f)
-    modele, marque = _yaml(a.modele), _yaml(a.marque)
-    for k in ("logo",):
-        if marque.get(k) and a.marque and not os.path.isabs(marque[k]):
-            marque[k] = os.path.join(os.path.dirname(os.path.abspath(a.marque)), marque[k])
-    if not a.pdf and not a.xlsx:
-        ap.error("--pdf et/ou --xlsx")
+    modele, marque = _yaml(a.modele), charger_marque(a.marque)
+    if not a.pdf and not a.xlsx and not a.html:
+        ap.error("--pdf, --xlsx et/ou --html")
     if a.pdf:
-        print("PDF :", pdf(rap, modele, marque, a.pdf))
+        sortie, moteur = pdf(rap, modele, marque, a.pdf, html=a.html)
+        print(f"PDF : {sortie} (moteur : {moteur})")
+    elif a.html:
+        from immo_commun import rapport_html
+        Path(a.html).write_text(rapport_html.document(rap, modele, marque), encoding="utf-8")
+    if a.html:
+        print("HTML :", a.html)
     if a.xlsx:
         print("Excel :", xlsx(rap, modele, marque, a.xlsx))
 

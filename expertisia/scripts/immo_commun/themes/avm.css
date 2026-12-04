@@ -1,0 +1,4 @@
+/* Avis de valeur : le thème Renta, avec des rubriques qui se suivent sans saut de page (un avis
+   tient en quelques pages ; une rubrique de trois lignes par page le rendrait creux). */
+.sec { page-break-before: auto; margin-top: 20pt; }
+.cover + .sec { margin-top: 0; }

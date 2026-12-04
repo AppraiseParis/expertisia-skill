@@ -13,6 +13,7 @@ from immo_commun import bareme as B  # noqa: E402
 from immo_commun import donnees as DP  # noqa: E402
 from immo_commun import dvf as D  # noqa: E402
 from immo_commun import rapport as R  # noqa: E402
+from immo_commun import rapport_html as H  # noqa: E402
 from immo_commun import selection as S  # noqa: E402
 
 BAREME = {
@@ -607,11 +608,87 @@ class TestRapport(unittest.TestCase):
                "sections": {"a": {"titre": "A", "blocs": [{"type": "texte", "texte": "Bonjour − test"},
                                                          {"type": "tableau", "colonnes": ["x"], "lignes": [["1"]]}]}}}
         modele = {"sections": [{"id": "b", "titre": "B", "fixe": ["Réserve recopiée"]}]}
-        R.pdf(rap, modele, {"nom": "Cabinet"}, os.path.join(tmp, "r.pdf"))
+        _, moteur = R.pdf(rap, modele, {"nom": "Cabinet"}, os.path.join(tmp, "r.pdf"))
+        self.assertIn(moteur, ("weasyprint", "chromium", "reportlab"))
         R.xlsx(rap, modele, {"nom": "Cabinet"}, os.path.join(tmp, "r.xlsx"))
         self.assertGreater(os.path.getsize(os.path.join(tmp, "r.pdf")), 1000)
         ordre = [s["id"] for s in R.ordonner(rap, modele)]
         self.assertEqual(ordre, ["b", "a"], "une rubrique hors modèle est ajoutée, jamais perdue")
+
+    def test_reportlab_en_repli(self):
+        tmp = tempfile.mkdtemp()
+        rap = {"titre": "Test", "sections": {"a": {"titre": "A", "blocs": [{"type": "texte", "texte": "Bonjour"}]}}}
+        sortie = os.path.join(tmp, "r.pdf")
+        avant = dict(H.MOTEURS)
+        H.MOTEURS.clear()
+        try:
+            _, moteur = R.pdf(rap, {}, {"nom": "Cabinet"}, sortie)
+        finally:
+            H.MOTEURS.update(avant)
+        self.assertEqual(moteur, "reportlab")
+        self.assertGreater(os.path.getsize(sortie), 1000)
+
+
+class TestRapportHtml(unittest.TestCase):
+    RAP = {"titre": "Avis", "sous_titre": "1 rue X", "reference": "R-1", "date": "04/12/2026",
+           "valeur": {"libelle": "Valeur", "retenue": 708000, "bas": 651000, "haut": 765000, "prix_m2": 11346},
+           "sections": {"a": {"titre": "A", "blocs": [
+               {"type": "texte", "texte": "<b>Gras</b> et <script>x</script>"},
+               {"type": "cles", "paires": [["Clé", "Valeur"]]},
+               {"type": "tableau", "colonnes": ["n", "€/m²"], "lignes": [["1", "9 985 €/m²"]], "note": "Note"}]},
+               "annexe_x": {"titre": "Annexe", "blocs": [{"type": "liste", "elements": ["un"]}]}}}
+
+    def test_themes(self):
+        for theme in H.THEMES:
+            doc = H.document(self.RAP, {"pied_de_page": "{marque.nom} — {marque.absente}"}, {"nom": "Cabinet X"}, theme)
+            self.assertIn("708 000 €", doc)
+            self.assertIn("<b>Gras</b>", doc)
+            self.assertNotIn("<script>", doc, "le texte est échappé, hormis les balises de mise en forme")
+            self.assertIn('content: "Cabinet X"', doc, "une mention absente de la marque disparaît du pied")
+            self.assertIn('class="num"', doc)
+        self.assertIn("Fraunces", H.document(self.RAP, {}, {}, "expertisia"))
+        self.assertIn(H.theme_par_defaut(), H.THEMES)
+
+    def test_marque_par_dessus_le_theme(self):
+        tmp = tempfile.mkdtemp()
+        css = os.path.join(tmp, "perso.css")
+        with open(css, "w", encoding="utf-8") as f:
+            f.write(".perso-test { color: red; }")
+        marque = {"nom": "Agence", "couleur_principale": "#123456", "police": "Ma Police", "css": css,
+                  "siret": "000", "carte_professionnelle": "CPI 1",
+                  "assurance": {"compagnie": "Assureur", "numero_police": "42", "garantie": "1 M€"}}
+        doc = H.document(self.RAP, {}, marque, "avm")
+        self.assertIn("--accent: #123456", doc)
+        self.assertIn('"Ma Police"', doc)
+        self.assertLess(doc.index("--accent: #4f46e5"), doc.index("--accent: #123456"), "la marque vient après le thème")
+        self.assertLess(doc.index("--accent: #123456"), doc.index(".perso-test"), "la feuille de l'utilisateur vient en dernier")
+        self.assertIn("Assurance RCP : Assureur, police n° 42 (1 M€)", doc)
+        self.assertIn("SIRET 000", doc)
+
+    def test_recherche_du_profil(self):
+        tmp = tempfile.mkdtemp()
+        profil, env, opt = (os.path.join(tmp, n) for n in ("profil.yaml", "env.yaml", "opt.yaml"))
+        for chemin, nom in ((profil, "profil"), (env, "env"), (opt, "opt")):
+            with open(chemin, "w", encoding="utf-8") as f:
+                f.write(f"nom: {nom}\nlogo: logo.png\nassurance:\n  logo: assureur.png\n")
+        ancien_profil, ancien_env = R.PROFIL, os.environ.pop("IMMO_MARQUE", None)
+        R.PROFIL = R.Path(profil)
+        try:
+            self.assertEqual(R.charger_marque()["nom"], "profil")
+            os.environ["IMMO_MARQUE"] = env
+            self.assertEqual(R.charger_marque()["nom"], "env")
+            m = R.charger_marque(opt)
+            self.assertEqual(m["nom"], "opt")
+            self.assertEqual(m["logo"], os.path.join(tmp, "logo.png"), "chemins lus depuis le dossier du fichier")
+            self.assertEqual(m["assurance"]["logo"], os.path.join(tmp, "assureur.png"))
+            R.PROFIL = R.Path(os.path.join(tmp, "absent.yaml"))
+            del os.environ["IMMO_MARQUE"]
+            self.assertEqual(R.charger_marque(), {})
+        finally:
+            R.PROFIL = ancien_profil
+            os.environ.pop("IMMO_MARQUE", None)
+            if ancien_env is not None:
+                os.environ["IMMO_MARQUE"] = ancien_env
 
 
 if __name__ == "__main__":
