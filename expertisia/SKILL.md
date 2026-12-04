@@ -278,6 +278,7 @@ cd scripts
 python -m immo_commun.rapport ../sortie/rapport.json --modele ../modeles/modele-defaut.yaml \
     --pdf ../sortie/rapport.pdf --xlsx ../sortie/rapport.xlsx
 ```
+Le PDF reprend le rapport d'expertise que l'application Expertisia exporte : mêmes rubriques, même ordre, mêmes titres numérotés, même page de garde, mêmes tableaux et encadrés. Les gabarits sont dans `scripts/immo_commun/gabarits/expertisia/` ; chacun cite la fonction de l'application qu'il recopie. Un dossier dont `mission.niveau` vaut `avis` sort au format court de l'avis de valeur. Avec `--generique`, ou un modèle autre que `modele-defaut.yaml`, le PDF suit la mise en page du modèle comme avant.
 Le PDF numérote « page n / total » et dit quel moteur l'a produit (« reportlab » : mise en page
 simplifiée, moteur HTML absent). L'Excel reprend la liste complète des comparables.
 Pour un envoi par e-mail, voir `references/envoi.md` : rien ne part sans l'accord explicite de l'utilisateur.

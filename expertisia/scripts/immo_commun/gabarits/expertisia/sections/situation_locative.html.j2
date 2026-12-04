@@ -1,0 +1,6 @@
+{#- VII — Situation locative : SEC.situation_locative() (app.html). -#}
+<!-- VI — SITUATION LOCATIVE -->
+<h2>{{ s.romain }}SITUATION LOCATIVE</h2>
+<table class="data">
+{%- with lignes = s.lignes %}{% include "expertisia/sections/_lignes.html.j2" %}{% endwith %}
+</table>

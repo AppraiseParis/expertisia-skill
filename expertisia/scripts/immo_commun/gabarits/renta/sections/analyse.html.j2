@@ -1,0 +1,12 @@
+{#- Analyse rédigée : SEC.analyse() — les blocs d'investBlocsAnalyse() : situation et verdict d'en-tête
+    (renderSyntheseSituation, renderHeadlineAnalyste), puis syntheseDashboard, syntheseFinancement,
+    syntheseRentabilite, syntheseQuartier, syntheseScenarios et syntheseNotation. -#}
+<h2>Analyse rédigée</h2>{% for b in s.blocs %}<div class="bloc" id="a-{{ loop.index0 }}"><div style="margin-bottom:24px;">
+{%- if loop.first %}
+      <div style="font-size:12px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#4f46e5; margin-bottom:6px;">{{ b.surtitre }}</div>
+      <div class="headline-analyste {{ b.cls }}" style="margin-bottom:16px;">{{ b.headline|safe }}</div>
+      <div style="background:#f8fafc; border-radius:10px; padding:16px 18px; border:1px solid #e5e7eb; line-height:1.7; font-size:14px;">
+    <div class="ds-title">Situation</div>
+    {% for p in b.paragraphes %}<p>{{ p|safe }}</p>{% endfor %}
+  </div>
+    {%- else %}<h3 style="margin:0 0 12px; font-size:18px;">{{ b.titre }}{% if b.badge %} <span class="vd-badge {{ b.badge_cls }}">{{ b.badge }}</span>{% endif %}</h3><div style="line-height:1.7; font-size:14px;">{% for p in b.paragraphes %}<p style="margin:8px 0;">{{ p|safe }}</p>{% endfor %}</div>{% endif %}</div></div>{% endfor %}

@@ -1,0 +1,13 @@
+{#- Rapport d'investissement : même document que l'export de l'appli renta.immo.
+    Source : genererRapportInvestisseurHTML("fr") puis wrapDocument() (app.html). Page de garde,
+    sommaire, une section par page dans l'ordre de MANIF, glossaire, sources, pied de page.
+    Chaque section a son gabarit dans sections/, qui cite la fonction de l'appli qu'il recopie. -#}
+<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8">
+<title>{{ titre_document }}</title>
+<style>
+{{ css|safe }}
+</style></head><body>
+{% include "renta/sections/cover.html.j2" %}{% include "renta/sections/sommaire.html.j2" %}
+{%- for s in sections %}<section class="sec" id="s-{{ s.cle }}">{% include "renta/sections/" ~ s.cle ~ ".html.j2" %}</section>{% endfor %}
+{%- include "renta/sections/footer.html.j2" %}
+</body></html>

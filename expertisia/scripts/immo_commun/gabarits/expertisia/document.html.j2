@@ -1,0 +1,14 @@
+{#- Rapport d'expertise : même document que l'export de l'appli Expertisia.
+    Source : genererRapportHTML(norme, "fr") puis wrapDocument() (app.html). Les rubriques suivent
+    MANIF.charte_fr, dans cet ordre ; la forme « avis » en retire celles de _FORME.avis.
+    Chaque rubrique a son gabarit dans sections/, qui cite la fonction de l'appli qu'il recopie. -#}
+<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8">
+<title>{{ titre_document }}</title>
+<style>
+{{ css|safe }}
+</style>
+</head><body>
+{% for s in sections %}
+{% include "expertisia/sections/" ~ s.cle ~ ".html.j2" %}
+{%- endfor %}
+</body></html>

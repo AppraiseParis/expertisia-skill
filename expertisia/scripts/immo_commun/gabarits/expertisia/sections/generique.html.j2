@@ -1,0 +1,13 @@
+{#- Rubrique sans équivalent direct dans l'appli (biens spécifiques : bureaux, commerce, hôtel…) :
+    mise en forme des rubriques de l'appli (h2 numéroté, table.data, p.reserves). -#}
+<h2>{{ s.romain }}{{ s.titre }}</h2>
+{% for b in s.blocs %}
+{%- if b.type == "texte" %}<p>{{ b.texte|safe }}</p>
+{%- elif b.type == "liste" %}<ul>{% for x in b.elements %}<li>{{ x|safe }}</li>{% endfor %}</ul>
+{%- elif b.type == "cles" %}<table class="data">{% for l in b.paires %}<tr><th>{{ l[0]|safe }}</th><td>{{ l[1]|safe }}</td></tr>{% endfor %}</table>
+{%- elif b.type == "tableau" %}<table class="data">{% if b.colonnes %}<thead><tr>{% for c in b.colonnes %}<th>{{ c }}</th>{% endfor %}</tr></thead>{% endif %}<tbody>{% for l in b.lignes %}<tr>{% for c in l %}<td>{{ c|safe }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>{% if b.note %}<p class="reserves">{{ b.note|safe }}</p>{% endif %}
+{%- elif b.type == "image" and b.uri %}<div style="margin:10pt 0 4pt;"><img src="{{ b.uri }}" alt="" style="width:100%; display:block; border:1px solid #e5e7eb; border-radius:8px;">{% if b.legende %}<div style="font-size:9pt; color:#5b6068; margin-top:3pt;">{{ b.legende }}</div>{% endif %}</div>
+{%- elif b.type == "extrait" %}<div style="margin:0 0 12pt; page-break-inside:avoid;"><p style="margin:0 0 3pt;"><strong>{{ b.titre }}</strong></p>{% if b.sous_titre %}<p style="font-size:9.5pt; color:#555; margin:0 0 4pt;">{{ b.sous_titre }}{% if b.citation %} · « {{ b.citation }} »{% endif %}</p>{% endif %}{% if b.uri %}<img src="{{ b.uri }}" alt="" style="max-width:100%; max-height:75mm; border:1px solid #e5e7eb;">{% endif %}</div>
+{%- elif b.type == "saut" %}<div style="page-break-after:always;"></div>
+{%- endif %}
+{% endfor %}

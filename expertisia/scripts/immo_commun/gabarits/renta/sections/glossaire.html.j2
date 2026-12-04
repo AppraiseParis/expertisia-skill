@@ -1,0 +1,2 @@
+{#- Glossaire : _riGlossaire() — un terme par définition, dans l'ordre alphabétique. -#}
+<h2>Glossaire</h2><dl class="gloss">{% for t in s.termes %}<dt>{{ t[0] }}</dt><dd><strong>{{ t[1] }}</strong> {{ t[2] }}</dd>{% endfor %}</dl>

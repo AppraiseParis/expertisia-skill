@@ -163,8 +163,24 @@ def charger_marque(chemin=None):
 
 
 # ── PDF ─────────────────────────────────────────────────────────────────────
-def pdf(rapport, modele, marque, sortie, html=None):
-    """PDF au thème du site par un moteur HTML ; à défaut, mise en page reportlab."""
+def mise_en_page_appli(rapport, chemin_modele):
+    """Le rapport sort au format de l'export de l'application (même document, mêmes rubriques) dès que
+    le script de calcul l'a préparé (clé "app") et qu'aucun modèle personnel n'est demandé. Un modèle
+    personnel (trame d'un professionnel) garde la mise en page générique, qui suit ce modèle."""
+    return bool(rapport.get("app")) and (not chemin_modele or os.path.basename(chemin_modele).startswith("modele-defaut"))
+
+
+def pdf(rapport, modele, marque, sortie, html=None, appli=False):
+    """PDF au format de l'appli (appli=True), sinon au thème du site par un moteur HTML ; à défaut,
+    mise en page reportlab."""
+    if appli:
+        from immo_commun import rapport_app
+        moteur = rapport_app.pdf(rapport["app"], marque, sortie, html_sortie=html)
+        if moteur:
+            return sortie, moteur
+        print("Aucun moteur HTML vers PDF (Chrome, Chromium ou WeasyPrint) : mise en page simplifiée (reportlab).",
+              file=sys.stderr)
+        return pdf_reportlab(rapport, modele, marque, sortie), "reportlab"
     from immo_commun import rapport_html
     moteur = rapport_html.pdf(rapport, modele, marque, sortie, html_sortie=html)
     if moteur:
@@ -482,15 +498,21 @@ def main(argv=None):
     ap.add_argument("--pdf")
     ap.add_argument("--xlsx")
     ap.add_argument("--html", help="garde aussi le rapport en HTML (s'ouvre dans un navigateur)")
+    ap.add_argument("--generique", action="store_true",
+                    help="mise en page générique (suit le modèle) au lieu du format de l'export de l'appli")
     a = ap.parse_args(argv)
     with open(a.rapport, encoding="utf-8") as f:
         rap = json.load(f)
     modele, marque = _yaml(a.modele), charger_marque(a.marque)
     if not a.pdf and not a.xlsx and not a.html:
         ap.error("--pdf, --xlsx et/ou --html")
+    appli = mise_en_page_appli(rap, a.modele) and not a.generique
     if a.pdf:
-        sortie, moteur = pdf(rap, modele, marque, a.pdf, html=a.html)
-        print(f"PDF : {sortie} (moteur : {moteur})")
+        sortie, moteur = pdf(rap, modele, marque, a.pdf, html=a.html, appli=appli)
+        print(f"PDF : {sortie} (moteur : {moteur}" + (", format de l'appli" if appli else "") + ")")
+    elif a.html and appli:
+        from immo_commun import rapport_app
+        Path(a.html).write_text(rapport_app.document(rap["app"], marque), encoding="utf-8")
     elif a.html:
         from immo_commun import rapport_html
         Path(a.html).write_text(rapport_html.document(rap, modele, marque), encoding="utf-8")

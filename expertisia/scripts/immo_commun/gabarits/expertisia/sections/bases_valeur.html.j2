@@ -1,0 +1,17 @@
+{#- II — Référentiel, définition de valeur et conformité : SEC.bases_valeur(), _basesInner et
+    _scoresAfterValue() (app.html). -#}
+<!-- BASES & FIABILITÉ -->
+<h2>{{ s.romain }}Référentiel, définition de valeur et conformité</h2>
+<table class="data">
+  <tr><th>Référentiel</th><td>{{ s.referentiel }}</td></tr>
+  <tr><th>Base de valeur</th><td><strong>{{ s.valeur_terme }}</strong> — {{ s.valeur_def }}</td></tr>
+  <tr><th>Cadre d'hypothèses</th><td>{{ s.cadre_hypotheses }}</td></tr>
+  <tr><th>Expression de la valeur</th><td>{{ s.expression }}</td></tr>
+  <tr><th>Conformité</th><td>{{ s.conformite }}</td></tr>
+</table>
+<p><strong>Score de fiabilité</strong> : <span class="fiabilite" style="background:{{ s.fiabilite_fond }};">{{ s.fiabilite }}/100 — {{ s.fiabilite_niveau }}</span></p>
+{% if s.scores %}<table class="data" style="margin-top:6px;">
+{%- with lignes = s.scores %}{% include "expertisia/sections/_lignes.html.j2" %}{% endwith %}
+</table>{% endif %}
+<ul style="font-size:10pt;">{% for d in s.fiabilite_detail %}<li>{{ d }}</li>{% endfor %}</ul>
+{% if s.atypique %}<p class="reserves"><strong>Bien atypique.</strong> Le bien présente un caractère atypique (rareté, cachet ou usage particulier) limitant la disponibilité de comparables strictement similaires ; la méthode par comparaison perd en fiabilité. La valeur est en conséquence assortie d'une fourchette élargie (± 15 %) et devrait privilégier, selon le cas, la méthode du coût de remplacement. À conforter par dires d'expert.</p>{% endif %}

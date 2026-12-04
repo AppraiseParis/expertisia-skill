@@ -33,6 +33,7 @@ from immo_commun import dvf as D  # noqa: E402
 from immo_commun import marche as M  # noqa: E402
 from immo_commun import donnees as DP  # noqa: E402
 from immo_commun import types_bien as TB  # noqa: E402
+import app_rapport as APP  # noqa: E402
 import dcf as DCF  # noqa: E402
 import moteurs as MOT  # noqa: E402
 from moteurs import immeuble as M_IMMEUBLE  # noqa: E402
@@ -1025,6 +1026,9 @@ def main(argv=None):
                "valeur": {"libelle": f"{norme['valeurTerme']} au {dv_fr}", "retenue": valeur, "bas": bas, "haut": haut,
                           "prix_m2": round(valeur / bien["surface"]), "mention": norme["expressionValeur"]},
                "sections": secs}
+    # Mise en page de l'export Expertisia (gabarits immo_commun/gabarits/expertisia) : données par rubrique.
+    forme = "avis" if (mission.get("niveau") == "avis" or mission.get("forme") == "avis") else "expertise"
+    rapport["app"] = APP.construire(dict(locals()), forme)
     with open(os.path.join(a.sortie, "rapport.json"), "w", encoding="utf-8") as f:
         json.dump(rapport, f, ensure_ascii=False, indent=1)
     print(f"Valeur retenue : {euros(valeur)} (fourchette {euros(bas)} – {euros(haut)}), "

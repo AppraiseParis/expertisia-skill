@@ -1,0 +1,27 @@
+{#- VI — Description du bien & observations visuelles : SEC.description() (charte, logement), avec
+    _diagBlock() et _servBlock() (app.html). -#}
+<!-- V — DESCRIPTION -->
+<h2>{{ s.romain }}DESCRIPTION DU BIEN & OBSERVATIONS VISUELLES</h2>
+<h3>V.1 L'immeuble</h3>
+<table class="data">
+{%- with lignes = s.immeuble %}{% include "expertisia/sections/_lignes.html.j2" %}{% endwith %}
+</table>
+<h3>V.2 Le lot</h3>
+
+<table class="data">
+{%- with lignes = s.lot %}{% include "expertisia/sections/_lignes.html.j2" %}{% endwith %}
+</table>
+{% if s.ponderation %}
+<h3>Surfaces et pondération (indicatif)</h3>
+<table class="data"><thead><tr><th>Nature</th><th>Surface réelle</th><th>Coef.</th><th>Surface pondérée</th></tr></thead><tbody>
+{% for l in s.ponderation %}<tr><td>{{ l[0] }}</td><td>{{ l[1] }}</td><td>{{ l[2] }}</td><td>{{ l[3] }}</td></tr>{% endfor %}
+<tr><th>Total pondéré (surface utile)</th><td></td><td></td><td><strong>{{ s.total_pondere }}</strong></td></tr>
+</tbody></table>
+{% if s.ponderation_note %}<p class="reserves">{{ s.ponderation_note }}</p>{% endif %}{% endif %}
+<h3>V.3 Diagnostics techniques</h3>
+{% if s.diagnostics %}<table class="data"><tr><th>Diagnostic</th><th>Résultat</th><th>Provenance</th></tr>
+{% for l in s.diagnostics %}<tr><th>{{ l[0] }}</th><td>{{ l[1] }}</td><td>{{ l[2] }}</td></tr>{% endfor %}
+</table>{% endif %}
+{% if s.diagnostics_absents %}<p style="font-size:10.5pt;color:#444;">Non produits au dossier : {{ s.diagnostics_absents }}. L'évaluation est établie sous réserve de leur communication ; un diagnostic défavorable pourrait la modifier.</p>{% endif %}
+<p style="font-size:10.5pt;color:#444;">Un diagnostic défavorable est pris en compte dans la grille des décotes (famille technique) et, le cas échéant, dans les travaux déduits.</p>
+<h3>V.4 Servitudes et immeubles par destination</h3><p>{{ s.servitudes or "Les servitudes et les immeubles par destination n'ont pas été vérifiés au titre ni au règlement : l'évaluation suppose un bien libre de toute servitude non apparente, vendu avec les équipements qui lui sont attachés." }}</p>

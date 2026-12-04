@@ -1,0 +1,2 @@
+{#- _riScenTable(sc). -#}
+<table class="data"><thead><tr><th>Scénario</th><th>NOI</th><th>DSCR</th><th>Cash-flow/an</th><th>Cash-on-cash</th></tr></thead><tbody>{% for x in scen %}<tr><th>{{ x.nom }}</th><td>{{ x.noi }}</td><td>{{ x.dscr }}</td><td>{{ x.cf }}</td><td>{{ x.coc }}</td></tr>{% endfor %}</tbody></table>

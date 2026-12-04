@@ -1,0 +1,2 @@
+{#- Hypothèses & sources : _riHypotheses() et _riProvenance(). -#}
+<h2>Hypothèses & sources</h2><p class="small">Chaque hypothèse avec sa provenance : <b>Saisie</b> (vous l'avez écrite), une <b>donnée publique</b>, ou un <b>réglage par défaut</b> que vous n'avez pas touché.</p><table class="data"><thead><tr><th>Hypothèse</th><th>Valeur</th><th>Provenance</th></tr></thead><tbody>{% for r in s.lignes %}<tr><th>{{ r[0] }}</th><td>{{ r[1] }}</td><td class="{{ '' if r[2] == 'Saisie' else 'small' }}">{{ r[2] }}</td></tr>{% endfor %}</tbody></table>

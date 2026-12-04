@@ -1,0 +1,8 @@
+{#- X — Appréciation générale : SEC.appreciation() et _apprBlock (app.html). -#}
+<h2>{{ s.romain }}Appréciation générale</h2><!-- APPRÉCIATION (titre + romain dynamique ajoutés par le builder SEC.appreciation) -->
+<p style="margin:4pt 0;"><strong style="color:#047857;">✚ Éléments particuliers de plus-value</strong></p>
+{% if s.plus %}<ul style="margin:2pt 0;">{% for p in s.plus %}<li>{{ p[0] }}{% if p[1] %} <em>({{ p[1] }})</em>{% endif %}</li>{% endfor %}</ul>
+{%- else %}<p style="color:var(--c-muted-soft); margin:2pt 0;">Aucun atout marquant relevé.</p>{% endif %}
+<p style="margin:8pt 0 4pt;"><strong style="color:#b91c1c;">− Éléments particuliers de moins-value</strong></p>
+{% if s.moins %}<ul style="margin:2pt 0;">{% for p in s.moins %}<li>{{ p[0] }}{% if p[1] %} <em>({{ p[1] }})</em>{% endif %}</li>{% endfor %}</ul>
+{%- else %}<p style="color:var(--c-muted-soft); margin:2pt 0;">Aucune faiblesse marquante relevée.</p>{% endif %}

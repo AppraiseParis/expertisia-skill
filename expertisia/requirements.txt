@@ -5,3 +5,4 @@ openpyxl>=3.1
 pypdf>=4
 pypdfium2>=4      # vignettes des extraits (rendu des pages PDF)
 pillow>=10        # vignettes et cartes
+jinja2>=3.1       # mise en page au format de l'export des applis (gabarits)

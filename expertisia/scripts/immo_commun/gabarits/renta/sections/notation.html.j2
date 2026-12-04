@@ -1,0 +1,2 @@
+{#- Notation /100 : _riNotationTable(n). -#}
+<h2>Notation /100</h2><table class="data"><thead><tr><th>Catégorie</th><th>Score</th></tr></thead><tbody>{% for c in s.cats %}<tr><th>{{ c.nom }}</th><td>{{ c.score }} / {{ c.max }}</td></tr>{% endfor %}<tr style="font-weight:bold;"><th>Total</th><td>{{ s.total }} / 100</td></tr></tbody></table>

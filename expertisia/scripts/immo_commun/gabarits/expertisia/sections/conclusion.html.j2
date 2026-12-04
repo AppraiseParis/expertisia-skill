@@ -1,0 +1,23 @@
+{#- XI — Conclusion : SEC.conclusion(), _methodePrivilegiee(), _valueBox("valeur-box", "montant"),
+    _apDefendableNoteHtml(), _apOpposableNoteHtml() et _apMultiSituationsHtml() (app.html). -#}
+<!-- CONCLUSION -->
+<h2>{{ s.romain }}CONCLUSION</h2>
+{{ s.methode_html|safe }}
+<div class="valeur-box">
+  <div style="font-size:11pt; margin-bottom:8pt;">En considération de l'ensemble des éléments analysés,<br>nous estimons la {{ s.valeur_terme }} du bien à :</div>
+  <div class="montant">{{ s.valeur }}</div>
+  <div style="font-size:11pt; font-style:italic; color:#444; margin-top:3pt;">({{ s.en_lettres }} euros hors droits)</div>
+  <div class="fourchette" style="font-size:11pt; color:#555; margin-top:4pt;">soit {{ s.prix_m2 }} · Fourchette : {{ s.bas }} — {{ s.haut }}</div>
+  {% if s.vente_forcee %}<div style="font-size:10pt; color:#555; margin-top:6pt; line-height:1.5;">Valeur en vente forcée / liquidation (valeur vénale −10 à −20 %) : <strong>{{ s.vente_forcee }}</strong></div>{% endif %}
+</div>
+{% if s.viager %}<h3>Conditions de la vente en viager</h3>
+<table class="data">
+{%- with lignes = s.viager %}{% include "expertisia/sections/_lignes.html.j2" %}{% endwith %}
+</table>
+<p class="reserves">La rente est calculée sur la table de mortalité du moment de l'INSEE et un taux technique retenu par l'expert, net de l'indexation prévue au contrat. Le barème fiscal n'est donné qu'en recoupement : il ne tient compte ni du loyer de marché, ni de l'espérance de vie réelle.</p>{% endif %}
+
+<p class="reserves" style="border-left:3px solid var(--c-primary); padding-left:8pt; font-style:normal;"><strong>Valeur défendable</strong> — fondée sur des comparables réels, une méthode tracée et des sources citées — et non une estimation opaque.</p>
+<p class="reserves" style="border-left:3px solid #d97706; padding-left:8pt; font-style:normal;"><strong>Valeur opposable</strong> — établie sans interprétation par IA (collecte de données assistée uniquement).</p>
+{% if s.situations %}<h3>Valeurs selon la situation (indicatif)</h3>
+<table class="data"><thead><tr><th>Situation</th><th style="text-align:right;">Valeur</th><th>Base</th></tr></thead><tbody>{% for l in s.situations %}<tr><td>{{ l[0] }}</td><td style="text-align:right; white-space:nowrap;"><strong>{{ l[1] }}</strong></td><td style="font-size:9.5pt; color:#555;">{{ l[2] }}</td></tr>{% endfor %}</tbody></table>
+<p class="reserves">Estimations indicatives dérivées de la valeur vénale ; à valider par un sachant . Le démembrement précis requiert l'âge de l'usufruitier (art. 669 CGI).</p>{% endif %}

@@ -1,0 +1,10 @@
+{#- IV — Identification du bien : SEC.identification(), _identTable() et _reportRecoupement() (app.html). -#}
+<!-- IDENTIFICATION -->
+<h2>{{ s.romain }}IDENTIFICATION DU BIEN</h2>
+
+<table class="data">
+{%- with lignes = s.lignes %}{% include "expertisia/sections/_lignes.html.j2" %}{% endwith %}
+</table>
+{% if s.recoupement %}<h3>Recoupement des sources (contrôle de cohérence)</h3>
+<table class="data">{% for l in s.recoupement %}<tr><th>{{ l[0] }}</th><td>{{ l[1]|safe }}</td></tr>{% endfor %}</table>
+<p style="font-size:11pt;color:var(--c-muted-soft);">{{ s.recoupement_note }}</p>{% endif %}

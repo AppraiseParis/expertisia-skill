@@ -1,0 +1,18 @@
+{#- VIII — Marché local : SEC.marche_local(), _marcheTable et le bloc « Ventes comparables retenues »
+    (app.html). -#}
+<!-- MARCHÉ LOCAL -->
+<h2>{{ s.romain }}MARCHÉ LOCAL</h2>
+{% if s.kpi %}
+<div class="market-study" style="margin:6pt 0 10pt;">
+<div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10pt;">{% for k in s.kpi %}<div style="flex:1 1 120px; min-width:110px; border:1px solid #e7e9f2; border-radius:8px; padding:8px 10px; background:#fafbfd;"><div style="font-size:8.5pt; color:var(--c-muted-soft); text-transform:uppercase; letter-spacing:.3px;">{{ k[0] }}</div><div style="font-size:13pt; font-weight:700; color:#1f2937; margin-top:2px;">{{ k[1] }}</div><div style="font-size:8pt; color:var(--c-muted); margin-top:1px;">{{ k[2] }}</div></div>{% endfor %}</div>
+
+</div>
+{% endif %}
+<table class="data">
+{%- with lignes = s.lignes %}{% include "expertisia/sections/_lignes.html.j2" %}{% endwith %}
+</table>
+{% if s.ventes %}<h3>Ventes comparables retenues <span style="font-weight:400;color:#5b6068;">({{ s.ventes|length }} retenue(s))</span></h3>
+{% if s.dispersion_html %}<p class="reserves">{{ s.dispersion_html|safe }}</p>{% endif %}
+<table class="data"><thead><tr><th>Date</th><th>Parcelle</th><th>Distance</th><th>Surface</th><th>Terrain</th><th>Annexes</th><th>Prix</th><th>€/m²</th><th>Rdt. indic.</th></tr></thead><tbody>{% for v in s.ventes %}<tr>{% for c in v %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+<p class="reserves" style="font-size:9pt;">L'état d'entretien, la période de construction et l'identité de l'acquéreur ne figurent pas dans la source publique des mutations : ces colonnes du tableau type ne peuvent être renseignées. Le rendement indiqué est reconstitué au loyer de marché de la zone, non au loyer réel de la mutation — il situe le niveau de rendement, il ne le constate pas.</p>
+{% endif %}

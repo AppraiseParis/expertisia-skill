@@ -1,0 +1,14 @@
+{#- Annexes : SEC.annexes() — « Comparables retenus et ajustements » puis _extraitsBlock()
+    (app.html). -#}
+<h2>Annexe — Comparables retenus et ajustements</h2>
+<p style="font-size:10.5pt;color:#444;">{{ s.intro }}</p>
+<table class="data" style="font-size:9.5pt;"><thead><tr><th>Date</th><th>Parcelle</th><th>Distance</th><th>Quartier</th><th>Surface</th><th>Prix</th><th>€/m²</th><th>€/m² indexé</th><th>Écart médiane</th><th>Pertinence</th><th>Motif</th></tr></thead><tbody>
+{% for v in s.ventes %}<tr>{% for c in v %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table>
+{% if s.ecartees %}<p style="font-size:10pt;color:#444;">{{ s.ecartees }}</p>{% endif %}
+{% if s.extraits %}<h2>Annexe — Extraits des pièces</h2>
+<p style="font-size:10.5pt;color:#444;">Chaque donnée lue dans une pièce porte son emplacement : la pièce, la page et la citation. L'extrait surligné permet de la contrôler sans rouvrir le dossier.</p>
+{% for e in s.extraits %}<div style="margin:0 0 12pt; page-break-inside:avoid;"><p style="margin:0 0 3pt;"><strong>{{ e.titre }}</strong> <span style="color:#5b6068;">— {{ e.statut }}</span></p>
+<p style="font-size:9.5pt; color:#555; margin:0 0 4pt;">{{ e.champs }}{% if e.citation %} · « {{ e.citation }} »{% endif %}</p>
+{% if e.img %}<img src="{{ e.img|uri }}" alt="" style="max-width:100%; max-height:75mm; border:1px solid #e5e7eb;">{% endif %}</div>
+{% endfor %}{% endif %}

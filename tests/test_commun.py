@@ -691,5 +691,28 @@ class TestRapportHtml(unittest.TestCase):
                 os.environ["IMMO_MARQUE"] = ancien_env
 
 
+class TestFormatAppli(unittest.TestCase):
+    """Mise en page au format de l'export des applis : formats recopiés et gabarits qui se rendent."""
+
+    def test_formats_de_l_appli(self):
+        from immo_commun import app_format as AF
+        self.assertEqual(AF.fmtE(551735), "551\u202f735 €")
+        self.assertEqual(AF.nombre_en_lettres(551735), "cinq cent cinquante et un mille sept cent trente-cinq")
+        self.assertEqual(AF.date_longue("2026-10-15"), "15 octobre 2026")
+        cles, romains = AF.numeroter({"cover", "mission", "bases_valeur", "identification", "conclusion", "footer"}, "avis")
+        self.assertEqual(romains["conclusion"], "IV) ")
+
+    def test_gabarit_avis_se_rend(self):
+        from immo_commun import rapport_app as RA
+        app = {"gabarit": "expertisia", "titre_document": "t", "sections": [
+            {"cle": "conclusion", "romain": "I) ", "methode_html": "", "valeur_terme": "valeur vénale", "valeur": "100\u202f000 €",
+             "en_lettres": "cent mille", "prix_m2": "1\u202f000 €/m²", "bas": "90\u202f000 €", "haut": "110\u202f000 €",
+             "vente_forcee": None, "viager": None, "situations": []}]}
+        h = RA.document(app, {})
+        self.assertIn('class="valeur-box"', h)
+        self.assertIn("I) CONCLUSION", h)
+        self.assertNotIn("__POLICES__", h)
+
+
 if __name__ == "__main__":
     unittest.main()
