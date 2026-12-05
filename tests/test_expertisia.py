@@ -764,5 +764,17 @@ class TestMoteurApplication(unittest.TestCase):
         self.assertFalse(next(v for v in r2["moteur_application"]["ventes"] if v["cle"] == cle)["retenue"])
 
 
+    def test_reserve_fiscale_seulement_si_le_filtre_est_applique(self):
+        def reserves(d):
+            _, r = lancer(d)
+            return " ".join(next(b for b in r["_rapport"]["sections"]["reserves"]["blocs"])["elements"])
+        d = self.dossier()
+        d["mission"]["finalite"] = "succession"
+        self.assertNotIn("ventes antérieures à la date de valeur", reserves(d))
+        d["moteur"] = "skill"
+        d["methode_unique"] = {"justification": "test"}
+        self.assertIn("ventes antérieures à la date de valeur", reserves(d))
+
+
 if __name__ == "__main__":
     unittest.main()

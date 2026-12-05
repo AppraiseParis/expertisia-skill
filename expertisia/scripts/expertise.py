@@ -787,7 +787,7 @@ def main(argv=None):
         reserves.append("Le bien n'a pas fait l'objet d'une visite intérieure complète : la valeur est donnée sous réserve de son état réel.")
     if comps.get("elargi"):
         reserves.append(f"Faute de ventes suffisantes à proximité, le rayon de recherche a été élargi à {res['rayon_m']} m.")
-    if fiscale:
+    if fiscale and not APPM:   # filtre de l'ancien calcul seulement : le moteur de l'application ne le fait pas
         reserves.append("Finalité fiscale : seules les ventes antérieures à la date de valeur ont été retenues "
                         "(Cass. com. 29/11/1994 n° 92-21898 ; 18/12/2007 n° 06-18879).")
     if appm_note:
