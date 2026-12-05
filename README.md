@@ -14,7 +14,7 @@ Les experts immobiliers, les notaires et les fiscalistes qui signent leurs rappo
 
 - Déposer les pièces (titre, diagnostics, bail, PV d'assemblée) et retrouver chaque information lue avec sa page et sa citation.
 - Évaluer un logement, un immeuble de rapport, des murs de commerce, des bureaux, un hôtel, un terrain à bâtir, un bien d'exception, un bien rural ou un viager.
-- Choisir les ventes comparables dans DVF, chacune avec son motif, et justifier chaque exclusion.
+- Choisir les ventes comparables dans DVF, chacune avec son score et son motif, puis écarter ou réintégrer une vente.
 - Recouper la comparaison par la capitalisation, et par les flux actualisés pour les biens de rapport.
 - Traiter l'occupation et le démembrement (barème de l'article 669 du CGI).
 - Sortir le rapport en PDF ou en Excel, sur la trame de votre cabinet.
@@ -64,7 +64,7 @@ Anthony Aouate, expert immobilier, cabinet [Appraise Paris](https://www.appraise
 
 Le skill tourne dans Claude, ChatGPT ou en ligne de commande. Pour un logement, le déroulé est le suivant ; les autres types de biens ont leurs propres méthodes, décrites plus bas.
 
-L'utilisateur dépose ses pièces : titre, certificat de surface, DPE, diagnostics, bail, PV d'assemblée générale. Le skill relève ce qui y est écrit, avec la page et la citation de chaque information. Il pose ensuite les questions qui manquent et cherche les ventes comparables dans DVF (DGFiP). Le calcul applique le barème de plus-values et moins-values, puis les décotes saisies par l'expert, la capitalisation du revenu et le barème de l'article 669 du CGI en cas de démembrement. Il en sort un rapport PDF ou Excel sur la trame du cabinet.
+L'utilisateur dépose ses pièces : titre, certificat de surface, DPE, diagnostics, bail, PV d'assemblée générale. Le skill relève ce qui y est écrit, avec la page et la citation de chaque information. Il pose ensuite les questions qui manquent et cherche les ventes comparables dans DVF (DGFiP). Le calcul est celui du moteur de l'application : la comparaison tient compte de l'étage, du DPE et de la localisation, puis une grille de curseurs, pré-remplis d'après la description du bien et réglables par l'expert, mène à la valeur retenue sans cumuler les facteurs corrélés. La capitalisation du revenu sert de contrôle, et le barème de l'article 669 du CGI s'applique en cas de démembrement. Il en sort un rapport PDF ou Excel sur la trame du cabinet.
 
 Le rapport suit la trame d'une expertise complète : synthèse, mission, pièces communiquées, désignation, situation et environnement (plan, urbanisme, risques), situation locative, marché local, méthodes, ajustements et décotes, synthèse pondérée des méthodes, appréciation, conclusion, réserves, certification. En annexe : les extraits justificatifs, la traçabilité des informations lues et les ventes de comparaison avec leur carte.
 
@@ -97,7 +97,7 @@ Deux comportements de l'application sont reproduits tels quels, parce qu'ils cha
 - la recherche des ventes à 1 km s'arrête à 600 lignes, sans ordre imposé ; la base les rend dans l'ordre de son index (latitude, longitude), si bien qu'en ville dense seule la partie sud du carré est lue ;
 - à la saisie de l'adresse, le loyer d'annonce est lu pour un T1-T2 quel que soit le nombre de pièces du bien, faute de lire celui du formulaire d'expertise.
 
-`"moteur": "skill"` dans le dossier rend l'ancien calcul du skill (barème YAML, curseurs saisis). Le reste de ce README le décrit encore quand il parle du barème, des décotes saisies et de la pondération 80/20.
+`"moteur": "skill"` dans le dossier rend l'ancien calcul du skill (barème YAML, décotes saisies, pondération 80/20). Les passages de ce README qui le décrivent le disent.
 
 ### Où la méthode du skill cédait à celle de l'application
 
@@ -118,9 +118,9 @@ Deux comportements de l'application sont reproduits tels quels, parce qu'ils cha
 | Fichier | Rôle |
 |---|---|
 | `SKILL.md` | le déroulé que suit l'assistant |
-| `bareme/bareme.yaml` | coefficients par critère (état, étage, ascenseur, vue, vis-à-vis, rue ou cour, DPE national et régional), annexes pondérées, forfaits, taux de capitalisation |
-| `bareme/decotes.yaml` | curseurs de l'expert (bruit, luminosité, plan, standing, copropriété, risques), plafonds par famille, non-cumul |
-| `bareme/ponderation.yaml` | poids des méthodes par profil d'occupation (libre, loué au marché, sous le marché, très sous le marché), plage admise pour un bien libre, ordre des loyers capitalisés, seuil d'écart entre méthodes |
+| `bareme/bareme.yaml` | ancien calcul (`"moteur": "skill"`) : coefficients par critère (état, étage, ascenseur, vue, vis-à-vis, rue ou cour, DPE national et régional), annexes pondérées, forfaits, taux de capitalisation |
+| `bareme/decotes.yaml` | ancien calcul et biens autres que les logements : curseurs de l'expert (bruit, luminosité, plan, standing, copropriété, risques), plafonds par famille, non-cumul |
+| `bareme/ponderation.yaml` | ancien calcul : poids des méthodes par profil d'occupation (libre, loué au marché, sous le marché, très sous le marché), plage admise pour un bien libre, ordre des loyers capitalisés, seuil d'écart entre méthodes |
 | `bareme/demembrement.yaml` | barème fiscal de l'usufruit (CGI art. 669) |
 | `bareme/normes.yaml` | définitions, mentions de conformité et réserves selon le référentiel (Charte de l'expertise, RICS, TEGoVA, USPAP) |
 | `modeles/` | trame du rapport et identité du cabinet |
@@ -129,7 +129,9 @@ Deux comportements de l'application sont reproduits tels quels, parce qu'ils cha
 
 ## Le barème
 
-Chaque option du barème a une valeur par défaut, une plage dans laquelle l'expert peut l'ajuster, une justification et une source. Exemple :
+Pour un appartement, une maison ou un viager, le barème est celui de l'application, recopié dans `scripts/moteur_app/` (`bareme.py`, `defauts.json`) ; les fichiers YAML ne s'y appliquent pas. L'étage, le DPE et la localisation corrigent la comparaison ; le reste passe par la grille de décotes. Ses curseurs sont pré-remplis d'après la description du bien (bruit, luminosité, exposition, vis-à-vis, environnement…). L'expert en règle un dans `"decotes": {"bruit": {"valeur": -0.03, "justification": "…"}}` : sa valeur remplace la suggestion, sa justification est reprise au rapport (« réglé par l'expert » s'il n'en donne pas). Les facteurs corrélés ne se cumulent pas : le plus sévère compte à 100 %, le suivant à 50 %. La commercialité est bornée à −45 % et +30 %.
+
+Ce qui suit vaut pour l'ancien calcul (`"moteur": "skill"`). Chaque option du barème a une valeur par défaut, une plage dans laquelle l'expert peut l'ajuster, une justification et une source. Exemple :
 
 ```yaml
 vue:
@@ -205,9 +207,11 @@ Les prix à l'hectare viennent de l'expert, à partir du barème indicatif annue
 
 ## Viager
 
-Le viager n'a pas de moteur propre : il s'applique à un appartement ou une maison (`bien.type: viager`, `bien.nature: appartement` ou `maison`), d'abord évalué libre par le moteur résidentiel (`scripts/moteurs/viager.py`). Pour un viager occupé, on retire le droit d'usage et d'habitation du crédirentier : le loyer de marché mensuel saisi par l'expert, multiplié par 12 et par le facteur de rente. Ce facteur se calcule sur la table de mortalité de l'INSEE 2020-2022 (`bareme/mortalite-insee-2020-2022.json`) au taux technique choisi par l'expert, en paiements mensuels. Avec deux crédirentiers, la rente est réversible et la probabilité retenue est celle du dernier survivant. Le bouquet est déduit de la valeur occupée et le reste est converti en rente. Le barème fiscal (CGI art. 669 et 762 II) est donné en recoupement, sans effet sur la valeur. La valeur retenue est la valeur occupée, ou la valeur libre pour un viager libre. Le viager se calcule en pleine propriété : un autre droit est refusé. Parité vérifiée à l'euro près avec l'application sur quatre dossiers, dont un à deux têtes.
+Le viager n'a pas de moteur propre : il s'applique à un appartement ou une maison (`bien.type: viager`, `bien.nature: appartement` ou `maison`), d'abord évalué libre par le moteur de l'application (`scripts/moteur_app/`), le calcul du viager étant dans `scripts/moteurs/viager.py`. Pour un viager occupé, on retire le droit d'usage et d'habitation du crédirentier : le loyer de marché mensuel saisi par l'expert, multiplié par 12 et par le facteur de rente. Ce facteur se calcule sur la table de mortalité de l'INSEE 2020-2022 (`bareme/mortalite-insee-2020-2022.json`) au taux technique choisi par l'expert, en paiements mensuels. Avec deux crédirentiers, la rente est réversible et la probabilité retenue est celle du dernier survivant. Le bouquet est déduit de la valeur occupée et le reste est converti en rente. Le barème fiscal (CGI art. 669 et 762 II) est donné en recoupement, sans effet sur la valeur. La valeur retenue est la valeur occupée, ou la valeur libre pour un viager libre. Le viager se calcule en pleine propriété : un autre droit est refusé. Parité vérifiée à l'euro près avec l'application sur quatre dossiers, dont un à deux têtes.
 
 ## La pondération des méthodes
+
+Pour un appartement, une maison ou un viager, les poids sont ceux du moteur de l'application : un bien libre est évalué par la seule comparaison, la capitalisation (loyer de l'expert, sinon loyer d'annonce DHUP) restant au rapport en contrôle, sans poids. L'expert peut imposer ses poids de la même façon (`"ponderation"`, justification obligatoire). Ce qui suit décrit l'ancien calcul (`"moteur": "skill"`).
 
 La comparaison directe est la méthode principale. La capitalisation du revenu est calculée dès qu'un loyer est connu. Pour une maison, la méthode sol + construction l'est aussi quand l'expert donne le prix du terrain, le coût de construction et la vétusté. Les poids dépendent de l'occupation (`bareme/ponderation.yaml`). Un bien libre est évalué à 80 % par la comparaison et à 20 % par la capitalisation d'un loyer de marché ; l'expert peut aller jusqu'à 90/10 en le justifiant. Ce loyer est, dans l'ordre : celui que l'expert saisit ; à défaut, en zone d'encadrement, le loyer de référence de l'arrêté pour le secteur, les pièces, l'époque et le meublé du bien (le loyer majoré sur réglage) ; à défaut, le loyer d'annonce moyen de la carte des loyers de la DHUP pour le segment du bien. Le rapport cite la source retenue. Le modèle de langage ne propose jamais de loyer. Un bien libre s'évalue toujours par deux méthodes : sans aucun de ces loyers, le calcul s'arrête et demande à l'expert son loyer de marché (`bien.loyer_marche_m2_mensuel`). Seule exception, l'expert peut demander la comparaison seule (`"methode_unique": {"justification": "…"}`) ; sa justification figure alors en réserve au rapport. Un bien loué mêle aussi les deux méthodes, et le revenu pèse davantage quand le loyer est sous le marché. Le rapport donne les deux valeurs, leurs poids et l'écart entre elles. Une méthode à 0 % reste au rapport comme contrôle, avec son écart à la comparaison. L'expert peut imposer ses propres poids (`"ponderation": {"comparaison": 85, "capitalisation": 15, "justification": "…"}`), avec une phrase qui les justifie. Pour un appartement, un contrôle par la pièce principale donne une seconde lecture, qui n'entre pas dans la valeur.
 
@@ -266,7 +270,7 @@ La lecture automatique des pièces en ligne de commande demande une clé d'API, 
 
 ## Choix des comparables
 
-Pour un logement, c'est la sélection de l'application qui s'applique (voir « Le moteur de l'application ») ; l'expert y décoche ou recoche une vente par sa clé (`date|prix|surface|adresse`, donnée dans `resultat.json`) avec le même `comparables_choix`. Ce qui suit vaut pour l'ancien calcul du skill.
+Pour un logement, c'est la sélection de l'application qui s'applique (voir « Le moteur de l'application ») : ventes à 1 km sur deux ans, puis les 12 plus pertinentes. L'expert y décoche ou recoche une vente par sa clé (`date|prix|surface|adresse`, donnée dans `resultat.json`) avec le même `comparables_choix`. Le motif n'y est pas exigé, `nombre` est sans effet et la vente décochée sort sans être remplacée. Ce qui suit vaut pour l'ancien calcul du skill.
 
 Les ventes du quartier se comptent souvent par centaines. Le skill n'en garde que les 10 à 15 ventes les plus semblables au bien :
 
@@ -329,7 +333,7 @@ Le script interroge aussi, autour du bien, des sources publiques en accès libre
 | Taux global de taxe foncière | DGFiP, fiscalité locale (data.gouv.fr) | pour information |
 | Zone tendue (zonage TLV) | décret n° 2025-1267 (data.gouv.fr) | qualifie la tension de la zone pour le taux de capitalisation, sauf si l'expert saisit `tension` |
 | Encadrement du niveau des loyers | loyers de référence de la Ville de Paris (opendata.paris.fr) ; ailleurs, référentiel national des loyers de référence (data.gouv.fr, ODbL), chaque ligne renvoyant à son arrêté préfectoral | pour information : loyer de référence majoré du secteur |
-| Loyer d'annonce de la commune | carte des loyers de la DHUP (data.gouv.fr) | référence affichée, jamais un loyer proposé |
+| Loyer d'annonce de la commune | carte des loyers de la DHUP (data.gouv.fr) | référence affichée ; pour un logement, loyer de la capitalisation de contrôle quand l'expert n'en saisit pas |
 | DPE publié à l'adresse | base des DPE de l'ADEME | prérempli si le dossier n'en donne pas et qu'un seul DPE correspond à la surface ; une pièce fournie l'emporte toujours |
 | Retrait-gonflement des argiles | BRGM | contexte |
 | Bruit des routes et voies ferrées (Lden) | cartes de bruit stratégiques de l'État | contexte |
@@ -392,10 +396,11 @@ n'affirmons pas que les données restent en Europe.
 - Moteur de calcul déterministe. L'IA lit et met en forme ; elle ne donne jamais de valeur. Le même dossier donne toujours le même résultat.
 - Comparables choisis par un score documenté, pas par l'IA : on sait pourquoi chaque vente est retenue ou écartée.
 - Chaque information lue porte son document et sa page. Une citation introuvable dans la pièce est marquée « non vérifiée », jamais effacée.
-- Barème YAML séparé du code, chaque coefficient avec sa plage et sa justification : il se relit et s'adapte sans programmer.
-- La décote est la valeur choisie par l'expert, et elle est refusée sans justification écrite.
+- Pour un logement, le moteur de l'application recopié à l'euro : le skill et l'application rendent la même valeur sur les mêmes entrées.
+- Décote = position du curseur : pré-rempli d'après la description du bien, réglable par l'expert, sa justification reprise au rapport ; les facteurs corrélés ne se cumulent pas.
+- Pour l'ancien calcul, barème YAML séparé du code, chaque coefficient avec sa plage et sa justification : il se relit et s'adapte sans programmer.
 - Cartes sur la Géoplateforme de l'IGN, sans clé ni inscription : le PDF les embarque et ne dépend plus d'aucun service une fois produit.
-- Ventes postérieures à la date de valeur exclues quand la finalité est fiscale (succession, donation, IFI) : le juge ne les admet pas.
+- Pour un logement, le choix des ventes est celui de l'application, sans filtre propre à la finalité. L'ancien calcul (`"moteur": "skill"`) écarte, en finalité fiscale (succession, donation, IFI), les ventes postérieures à la date de valeur.
 - Export PDF et Excel, sans interface graphique : le skill tourne dans un assistant ou en ligne de commande, sans serveur à maintenir.
 - Aucun e-mail ne part sans confirmation de l'utilisateur, qui tape lui-même l'adresse.
 

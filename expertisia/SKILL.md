@@ -1,6 +1,6 @@
 ---
 name: expertisia
-description: Expertise en valeur vénale d'un bien immobilier en France (appartement, maison, immeuble de rapport, murs de commerce, bureaux, hôtel, EHPAD, terrain à bâtir, bien d'exception, bien rural, viager), pour notaires, fiscalistes et experts. Lit les pièces du dossier, pose les questions manquantes, cherche les ventes comparables (DVF), applique un barème YAML de plus-values et moins-values ajustable par l'expert, traite occupation, capitalisation et démembrement (art. 669 CGI), puis produit un rapport PDF ou Excel sur la trame du cabinet. À utiliser pour une succession, une donation, l'IFI, un partage, un divorce ou toute expertise opposable.
+description: Expertise en valeur vénale d'un bien immobilier en France (appartement, maison, immeuble de rapport, murs de commerce, bureaux, hôtel, EHPAD, terrain à bâtir, bien d'exception, bien rural, viager), pour notaires, fiscalistes et experts. Lit les pièces du dossier, pose les questions manquantes, cherche les ventes comparables (DVF), applique pour un logement le moteur de l'application (grille de décotes pré-remplie d'après la description, réglable par l'expert) et pour les autres biens leur moteur propre, traite occupation, capitalisation et démembrement (art. 669 CGI), puis produit un rapport PDF ou Excel sur la trame du cabinet. À utiliser pour une succession, une donation, l'IFI, un partage, un divorce ou toute expertise opposable.
 ---
 
 # Expertisia, expertise en valeur vénale
@@ -13,9 +13,10 @@ les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mette
 1. **Vous ne donnez jamais de valeur.** Ni valeur vénale, ni prix au m², ni loyer de marché,
    ni coût de travaux de votre cru. Tout nombre du rapport sort de `scripts/expertise.py`.
    Si l'utilisateur vous demande « à combien l'estimez-vous ? », lancez le calcul.
-2. **Une décote, c'est l'expert qui la fixe.** Vous pouvez rappeler la plage de chaque curseur
-   (`bareme/decotes.yaml`) et ce qu'il couvre ; la valeur et sa justification viennent de lui.
-   Le script refuse une décote non nulle sans justification.
+2. **Une décote, c'est l'expert qui la fixe.** Pour un logement, le script pré-remplit les curseurs
+   d'après la description du bien ; l'expert les garde ou les règle. Vous ne proposez jamais de
+   valeur ; demandez à l'expert sa justification, reprise au rapport. Pour l'ancien calcul et les
+   autres biens (`bareme/decotes.yaml`), le script refuse une décote non nulle sans justification.
 3. **Tout ce que vous lisez porte sa source.** Chaque valeur relevée dans une pièce va dans
    `sources` avec `{doc, page, citation}`, citation recopiée mot pour mot. Une citation que vous
    ne retrouvez pas reste marquée `"verifiee": false` ; elle apparaîtra « non vérifiée » au rapport.
@@ -24,8 +25,8 @@ les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mette
 
 | Bien | Noms reconnus | Méthode principale | Recoupements | Flux actualisés (DCF) | Contrôle |
 |---|---|---|---|---|---|
-| Appartement | studio, duplex, triplex ; loft et souplex classés atypiques | comparaison directe (ventes DVF) | capitalisation (20 % si libre, davantage si loué), contrôle par la pièce principale | recoupement, sans poids | exemple figé par les tests |
-| Maison | pavillon, villa | comparaison directe (ventes DVF) | capitalisation, sol + construction | recoupement, sans poids | exemple figé par les tests |
+| Appartement | studio, duplex, triplex ; loft et souplex classés atypiques | comparaison directe (ventes DVF), moteur de l'application | capitalisation (sans poids si libre), contrôle par la pièce principale | recoupement, sans poids | parité à l'euro, 30 dossiers + Oberkampf |
+| Maison | pavillon, villa | comparaison directe (ventes DVF), moteur de l'application | capitalisation, coût de remplacement | recoupement, sans poids | parité à l'euro, 30 dossiers |
 | Bien atypique (loft, souplex, ou `bien.atypique`) | — | comme l'appartement ou la maison | fourchette élargie et réserve au rapport | recoupement, sans poids | tests |
 | Immeuble de rapport (en bloc) | immeuble de rapport | capitalisation du revenu net de l'état locatif | comparaison d'immeubles entiers, contrôle par la découpe | recoupement ou méthode principale, au choix de l'expert | parité à l'euro, 3 dossiers |
 | Terrain à bâtir | terrain | comparaison des terrains à bâtir (DVF) ; compte à rebours promoteur dès qu'une surface de plancher est saisie | l'autre méthode, sans poids | non | parité à l'euro, 3 dossiers |
@@ -83,9 +84,10 @@ En ligne de commande, avec une clé d'API facultative, depuis `scripts/` :
 `python -m immo_commun.extraction ../pieces/*.pdf --fiche ../references/fiche-lecture.yaml`
 
 ### 2. Poser les questions manquantes
-Posez-les **en une seule fois**, groupées, avec les options du barème
-(`bareme/bareme.yaml`, champ `question` de chaque critère) : état, vue, vis-à-vis, rue ou cour,
-et pour la mission : mandant, finalité, date de valeur, référentiel, visite.
+Posez-les **en une seule fois**, groupées. Pour la mission : mandant, finalité, date de valeur,
+référentiel, visite. Pour le bien, ce que demande son type, ci-dessous. Avec l'ancien calcul
+(`"moteur": "skill"`), les options viennent du barème (`bareme/bareme.yaml`, champ `question`
+de chaque critère) : état, vue, vis-à-vis, rue ou cour.
 
 **Appartement, maison, viager** : le calcul est celui du moteur de l'application
 (`scripts/moteur_app/`). Il lit la description du bien et en déduit lui-même les curseurs de
@@ -110,17 +112,20 @@ Pour les autres types, proposez les curseurs de `bareme/decotes.yaml` (bruit, lu
 standing, copropriété, risques…) : l'expert répond par une valeur et une phrase de
 justification, ou passe.
 
-Si le bien est loué : loyer annuel hors charges, et loyer de marché au m² **selon l'expert**
-(sans lui, la capitalisation n'est pas calculée). Si le bien est libre, demandez à l'expert
-un loyer de marché au m² ; s'il n'en donne pas, le script prend le loyer de référence de
-l'encadrement, puis le loyer d'annonce de la DHUP. Sans aucun loyer, le script s'arrête : un bien
-libre s'évalue par deux méthodes. Redemandez le loyer à l'expert ; s'il veut la comparaison seule,
-écrivez `"methode_unique": {"justification": "…"}` avec sa phrase, reprise en réserve.
+Si le bien est loué : loyer annuel hors charges, et loyer de marché au m² **selon l'expert**.
+Si le bien est libre, demandez à l'expert un loyer de marché au m² ; s'il n'en donne pas, le
+moteur de l'application prend le loyer d'annonce de la DHUP, pour une capitalisation de contrôle
+sans poids. Avec l'ancien calcul seulement : à défaut du loyer de l'expert, le script prend le
+loyer de référence de l'encadrement, puis le loyer d'annonce de la DHUP ; sans aucun loyer, il
+s'arrête. Redemandez alors le loyer à l'expert ; s'il veut la comparaison seule, écrivez
+`"methode_unique": {"justification": "…"}` avec sa phrase, reprise en réserve.
 Ne proposez jamais de loyer vous-même. Si les droits sont démembrés : nature et âge
 de l'usufruitier ou durée de l'usufruit temporaire.
 
-Pour une maison, proposez la méthode sol + construction en contrôle : prix du terrain au m²,
-coût de construction au m² et vétusté, **donnés par l'expert** (`"sol_construction"` dans `bien`).
+Pour une maison, le moteur de l'application calcule lui-même le coût de remplacement à partir
+de la description (surface du terrain dans `bien.terrain`). Avec l'ancien calcul, proposez la
+méthode sol + construction en contrôle : prix du terrain au m², coût de construction au m² et
+vétusté, **donnés par l'expert** (`"sol_construction"` dans `bien`).
 L'actualisation des flux (DCF) se propose quand un loyer est connu. Elle demande à l'expert,
 sans valeur par défaut : durée de détention (6 à 10 ans recommandés, alerte au-delà de 10),
 taux d'actualisation, taux de sortie, croissance annuelle des loyers, frais de cession,
@@ -207,8 +212,9 @@ plus, rente alors réversible), le taux technique, le bouquet et, pour un viager
 marché mensuel du bien. L'âge et le bouquet se lisent dans l'acte ou le projet d'acte ; le taux et
 le loyer viennent de l'expert, jamais de vous. Modèle : `exemples/dossier-viager.json`.
 
-Les poids des méthodes suivent l'occupation (`bareme/ponderation.yaml` : 80/20 pour un bien libre,
-plage admise jusqu'à 90/10) ; l'expert peut les changer
+Les poids des méthodes sont, pour un logement, ceux du moteur de l'application (bien libre :
+comparaison seule) ; avec l'ancien calcul, ils suivent l'occupation (`bareme/ponderation.yaml` :
+80/20 pour un bien libre, plage admise jusqu'à 90/10). L'expert peut les changer
 (`"ponderation": {"comparaison": …, "capitalisation": …, "cout": …, "justification": "…"}`),
 justification obligatoire. Demandez enfin, s'il le souhaite, ses atouts et faiblesses du bien
 (`"appreciation"`) et ses remarques sur les transports et commerces (`"environnement"`).
@@ -221,10 +227,12 @@ pip install -r requirements.txt        # pyyaml, reportlab, openpyxl, pypdf
 python scripts/expertise.py dossier.json --sortie sortie/
 ```
 
-Le script géocode l'adresse, interroge l'API de data.gouv.fr pour les ventes DVF autour du bien
-(cinq dernières années, rien n'est téléchargé),
-choisit les 10 à 15 ventes les plus semblables au bien (étape suivante) et n'admet que les
-ventes antérieures à la date de valeur quand la finalité est fiscale.
+Le script géocode l'adresse et interroge l'API de data.gouv.fr pour les ventes DVF autour du
+bien (rien n'est téléchargé). Pour un logement, il lit trois ans de ventes dans un carré de 1 km
+et le moteur de l'application en retient les 12 plus pertinentes, sans filtre propre à la
+finalité. Avec l'ancien calcul, il interroge cinq ans, choisit les 10 à 15 ventes les plus
+semblables (étape suivante) et n'admet que les ventes antérieures à la date de valeur quand la
+finalité est fiscale.
 
 **Sans accès réseau** (ChatGPT, poste fermé) : récupérez les ventes avec le MCP public de
 data.gouv.fr, enregistrez les réponses dans des fichiers, puis ajoutez au dossier
@@ -244,8 +252,9 @@ servent : la zone tendue fixe la tension pour le taux de capitalisation (sauf `t
 le DPE publié est prérempli quand le dossier n'en donne pas (dites-le à l'expert : une pièce
 l'emporte). Le loyer d'annonce reste une référence : ne le proposez jamais comme loyer de marché.
 
-Le script s'arrête si une décote sort de sa plage ou manque de justification, ou si un
-coefficient du barème est forcé hors plage sans justification : relayez le message tel quel.
+Avec l'ancien calcul et pour les biens autres que les logements, le script s'arrête si une
+décote sort de sa plage ou manque de justification, ou si un coefficient du barème est forcé
+hors plage sans justification : relayez le message tel quel.
 
 ### 4. Choisir les comparables
 Le script choisit lui-même les ventes de comparaison ; vous présentez sa sélection à l'expert.
@@ -260,10 +269,12 @@ Vous pouvez **proposer** d'écarter une vente pour un motif factuel que vous con
 adresse vendue deux fois en peu de temps, prix sans rapport avec la surface, vente d'un lot
 atypique visible dans l'adresse. Vous ne choisissez **jamais** une vente pour rapprocher la
 valeur d'un chiffre, ni ne proposez une exclusion parce qu'une vente « tire la valeur ».
-L'expert décide ; son choix va dans le dossier, motif obligatoire :
-`"comparables_choix": {"exclure": {"<id_mutation>": "motif"}, "inclure": {"<id_mutation>": "motif"}}`.
-Relancez le script : la sélection est refaite à partir des ventes déjà interrogées, sans nouvel
-appel à DVF, et la vente suivante prend la place de celle qui sort.
+L'expert décide ; son choix va dans le dossier, avec son motif :
+`"comparables_choix": {"exclure": {"<id_mutation>": "motif"}, "inclure": {"<id_mutation>": "motif"}}`
+(pour un logement, l'identifiant est la `cle` de la vente). Relancez le script : la sélection est
+refaite à partir des ventes déjà interrogées, sans nouvel appel à DVF. Avec l'ancien calcul, le
+motif est obligatoire et la vente suivante prend la place de celle qui sort ; avec le moteur de
+l'application, la vente décochée sort sans être remplacée, comme à l'écran.
 
 ### 5. Étude de marché
 Si vous avez une recherche web, rédigez une note sur la commune ou le quartier du bien (tendance des prix, délais de vente, tension locative, projets urbains).
@@ -308,6 +319,8 @@ simplifiée, moteur HTML absent). L'Excel reprend la liste complète des compara
 Pour un envoi par e-mail, voir `references/envoi.md` : rien ne part sans l'accord explicite de l'utilisateur.
 
 ## Ajuster le barème
+Pour un logement, le barème est celui de l'application : on ne l'ajuste pas, l'expert règle les
+curseurs de décote (étape 2). Ce qui suit vaut pour l'ancien calcul (`"moteur": "skill"`).
 Le barème est un fichier, pas du code. Pour un écart ponctuel, mettez dans le dossier
 `"ajustements": {"vue": {"coef": 1.08, "justification": "…"}}`. Pour un barème de cabinet,
 copiez les critères à changer dans `bareme/mon-bareme.yaml` (il est fusionné par-dessus) et
@@ -316,6 +329,7 @@ vérifiez-le : `python -m immo_commun.bareme verifier ../bareme/mon-bareme.yaml`
 ## Limites à dire à l'utilisateur
 - Types calculés : voir le tableau « Biens couverts ». Les autres arrêtent le calcul en le disant.
 - Le script vérifie le type : studio, duplex, triplex, loft et souplex sont des appartements (loft et souplex marqués atypiques), pavillon et villa des maisons ; tout autre type est refusé avec le message « type non couvert par cette version ».
-- La méthode reprend celle d'Expertisia, simplifiée : elle ne reproduit pas à l'euro près
-  l'outil en ligne.
+- Pour un logement, le moteur est celui de l'application, à l'euro près sur les mêmes entrées ;
+  les écarts qui restent viennent des données (ventes lues en ligne, tendance, loyers, nuisances
+  relus le jour du calcul).
 - DVF ne couvre ni l'Alsace-Moselle ni Mayotte.
