@@ -1,0 +1,448 @@
+"""Choix des ventes de comparaison, tel que l'application le fait, porté ligne pour ligne.
+
+Chemin de l'application pour un logement à Paris :
+1. la base DVF interne (`ops/refresh-dvf.py`) ne garde que les ventes d'un seul logement,
+   d'un prix au m² entre 2 000 et 40 000 €, géolocalisées et datées ;
+2. la route `/api/dvf-comparables` lit les ventes du même type à moins de 1 000 m, de surface
+   entre 55 % et 145 % de celle du bien, des deux dernières années ; au-delà de 10 ventes,
+   celles sous 40 % de la médiane du voisinage sont écartées ;
+3. l'écran (`_autoFilterDvfComps`) décoche ce qui sort des seuils (surface, prix au m² aberrant,
+   distance, ancienneté), rattache chaque vente à son IRIS, la note (`_compPertinence`) et ne
+   coche que les 12 plus pertinentes ; la liste est plafonnée à 100 (`_compsPlafonner`).
+
+Ici, la seule différence est la source des lignes : l'application lit sa copie de DVF, le skill
+interroge en ligne le même fichier publié (DVF géolocalisées, data.gouv.fr).
+"""
+import datetime as dt
+import json
+import math
+import statistics
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+from .js import arrondi, date_locale, date_parse, parse_float, parse_int, vrai
+
+# JS (functions/api/dvf-comparables.js)
+EPOCH = dt.date(2021, 1, 1)
+EPOCH_MS = 1609459200000.0          # Date.UTC(2021, 0, 1)
+R_TERRE = 6371000
+MAX_ROWS = 600
+SEUIL_PRIX_BAS = 0.40
+MIN_REF = 10
+
+# JS (ops/refresh-dvf.py)
+HAB = {"Appartement", "Maison"}
+OK_TYPES = {"Appartement", "Maison", "Dépendance"}
+FUSIONS = {"93059": "93066", "95282": "95169"}
+
+# JS : COMPARABLE_FILTER
+F = {"surfBandVille": 0.15, "surfBandRural": 0.30, "ageMaxVilleM": 24, "ageMaxRuralM": 36,
+     "distMaxVilleM": 2000, "distMaxRuralM": 6000, "distMaxDenseM": 1200, "hyperDenseDistM": 1100,
+     "iqrK": 1.5, "iqrMinRelDev": 0.25, "dpeMaxEcart": 2, "fewComps": 8, "denseDistM": 2000,
+     "minKeep": 5, "maxKeep": 12}
+COMP_MAX_LISTE = 100
+
+# JS : NOTAIRES_REF (évolution sur un an, Notaires-INSEE)
+NOTAIRES_EVO1AN = {"75": 0.014, "77": 0.007, "78": 0.011, "91": 0.006, "92": 0.015, "93": 0.010, "94": 0.006,
+                   "95": 0.000, "69": -0.005, "13": 0.025, "59": 0.010, "FR": 0.015}
+
+IRIS_WFS = ("https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature"
+            "&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&COUNT=1500")
+
+
+def _f(v):
+    try:
+        return float(v) if v not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+# JS (ops/refresh-dvf.py, étape ①) — lignes de la base DVF interne
+def lignes_base(lignes_dvf):
+    """Recompose les mutations comme le chargement de la base de l'application."""
+    per_mut = {}
+    for r in lignes_dvf:
+        if r.get("nature_mutation") == "Vente":
+            per_mut.setdefault(r["id_mutation"], []).append(r)
+    rows = []
+    for _idm, rs in per_mut.items():
+        types = {x.get("type_local") for x in rs if x.get("type_local")}
+        if not types or not types <= OK_TYPES:
+            continue
+        nhab = sum(1 for x in rs if x.get("type_local") in HAB)
+        if nhab != 1:
+            continue
+        vf = _f(rs[0].get("valeur_fonciere"))
+        if vf is None:
+            continue
+        surf = sum((_f(x.get("surface_reelle_bati")) or 0) for x in rs if x.get("type_local") in HAB)
+        if vf <= 0 or surf <= 8:
+            continue
+        pm2 = vf / surf
+        if not (2000 < pm2 < 40000):
+            continue
+        m0 = next(x for x in rs if x.get("type_local") in HAB)
+        lat, lon = _f(m0.get("latitude")) or 0.0, _f(m0.get("longitude")) or 0.0
+        pieces = int(_f(m0.get("nombre_pieces_principales")) or 0)
+        dm = str(m0.get("date_mutation") or "")
+        if len(dm) < 10:
+            continue
+        try:
+            dj = (dt.date(int(dm[:4]), int(dm[5:7]), int(dm[8:10])) - EPOCH).days
+        except ValueError:
+            continue
+        cc = (m0.get("code_commune") or "")
+        cc = FUSIONS.get(str(cc).strip(), str(cc).strip())
+        cv = str(m0.get("adresse_code_voie") or "").strip()
+        nv = str(m0.get("adresse_nom_voie") or "").strip()
+        if not cc or (not cv and not nv):
+            continue
+        rows.append({"d": dj, "p": int(round(vf)), "s": int(round(surf)), "r": pieces or None,
+                     "t": 1 if "Maison" in types else 0, "lat": round(lat, 6) or None, "lon": round(lon, 6) or None,
+                     "cc": cc, "cv": cv, "nv": nv})
+    return rows
+
+
+def _hav(lat1, lon1, lat2, lon2):
+    p1, p2 = lat1 * math.pi / 180, lat2 * math.pi / 180
+    dp, dl = (lat2 - lat1) * math.pi / 180, (lon2 - lon1) * math.pi / 180
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * R_TERRE * math.asin(math.sqrt(a))
+
+
+def _mediane(v):
+    if not v:
+        return None
+    a = sorted(v)
+    m = len(a) >> 1
+    return a[m] if len(a) % 2 else (a[m - 1] + a[m]) / 2
+
+
+# JS : _fetchDvfLocal + functions/api/dvf-comparables.js
+def ventes_rayon(rows, lat, lon, type_bien, surface, maintenant_ms, annees=2, rayon=1000):
+    s_min, s_max = arrondi(surface * 0.55), arrondi(surface * 1.45)
+    t = 1 if str(type_bien).lower().startswith("mai") else 0
+    d_lat = rayon / 111320
+    d_lon = rayon / (111320 * math.cos(lat * math.pi / 180))
+    d_min = math.floor((maintenant_ms - annees * 365.25 * 86400000 - EPOCH_MS) / 86400000)
+    lues = [(r["lat"], r["lon"], i, r) for i, r in enumerate(rows) if r["lat"] is not None and r["lon"] is not None
+            and lat - d_lat <= r["lat"] <= lat + d_lat and lon - d_lon <= r["lon"] <= lon + d_lon
+            and r["t"] == t and s_min <= r["s"] <= s_max and r["d"] >= d_min]
+    # La requête n'a pas d'ORDER BY : la base la parcourt par son index (lat, lon) — c'est le plan
+    # que choisit SQLite sur ce schéma — et LIMIT 600 garde les lignes les plus au sud du carré.
+    # En ville dense (Paris : ~2 000 candidates à 1 km), la sélection de l'application ne voit
+    # donc qu'une partie des ventes. Reproduit tel quel.
+    lues = [x[3] for x in sorted(lues, key=lambda x: (x[0], x[1], x[2]))[:MAX_ROWS]]
+    out = []
+    for r in lues:
+        dist = _hav(lat, lon, r["lat"], r["lon"])
+        if dist > rayon:
+            continue
+        out.append({"valeurfonc": r["p"], "sbati": r["s"], "nombre_pieces_principales": r["r"],
+                    "datemut": (EPOCH + dt.timedelta(days=r["d"])).isoformat(),
+                    "codtypbien": "111" if r["t"] == 1 else "121",
+                    "libtypbien": "UNE MAISON" if r["t"] == 1 else "UN APPARTEMENT",
+                    "l_idpar": [r["cc"] + (r["cv"] or "")], "l_adresse": r["nv"] or None,
+                    "_lat": r["lat"], "_lon": r["lon"], "_distanceM": arrondi(dist), "_src": "d1"})
+    out.sort(key=lambda c: c["_distanceM"])
+    ecartes = []
+    if len(out) >= MIN_REF:
+        med = _mediane([c["valeurfonc"] / c["sbati"] for c in out])
+        seuil = arrondi(SEUIL_PRIX_BAS * med)
+        garde = []
+        for c in out:
+            (ecartes if (c["valeurfonc"] / c["sbati"]) < seuil else garde).append(c)
+        out = garde
+    if len(out) < 3:   # l'application bascule alors sur une autre source : hors du périmètre porté
+        return None, ecartes
+    return out, ecartes
+
+
+# ── IRIS ─────────────────────────────────────────────────────────────────────
+
+def _pip_ring(ring, lon, lat):
+    inside = False
+    j = len(ring) - 1
+    for i in range(len(ring)):
+        xi, yi, xj, yj = ring[i][0], ring[i][1], ring[j][0], ring[j][1]
+        if ((yi > lat) != (yj > lat)) and (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _pip_poly(poly, lon, lat):
+    b = poly["bbox"]
+    if lon < b[0] or lon > b[2] or lat < b[1] or lat > b[3]:
+        return False
+    for parts in poly["rings"]:
+        if not _pip_ring(parts[0], lon, lat):
+            continue
+        if not any(_pip_ring(parts[k], lon, lat) for k in range(1, len(parts))):
+            return True
+    return False
+
+
+def _to_fixed5(x):
+    from .js import to_fixed
+    return to_fixed(x, 5)
+
+
+# JS : getIrisAutour — contours IRIS (IGN) à ~3 km autour du bien, IRIS du bien et IRIS limitrophes
+def iris_autour(lat, lon, geojson=None, timeout=20):
+    if not (lat and lon):
+        return None
+    if geojson is None:
+        d_lat, d_lon = 0.028, 0.028 / math.cos(lat * math.pi / 180)
+        bbox = ",".join(_to_fixed5(x) for x in (lon - d_lon, lat - d_lat, lon + d_lon, lat + d_lat))
+        url = f"{IRIS_WFS}&BBOX={bbox},EPSG:4326"
+        req = urllib.request.Request(url, headers={"User-Agent": "expertisia-skill"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            geojson = json.loads(r.read().decode("utf-8"))
+    polys = []
+    for f in geojson.get("features") or []:
+        g = f.get("geometry")
+        if not g:
+            continue
+        multi = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]] if g["type"] == "Polygon" else []
+        if not multi:
+            continue
+        x0, y0, x1, y1 = 180, 90, -180, -90
+        for parts in multi:
+            for pt in parts[0]:
+                x0, x1, y0, y1 = min(x0, pt[0]), max(x1, pt[0]), min(y0, pt[1]), max(y1, pt[1])
+        pr = f.get("properties") or {}
+        polys.append({"code": pr.get("code_iris") or "", "nom": pr.get("nom_iris") or "", "insee": pr.get("code_insee") or "",
+                      "rings": multi, "bbox": [x0, y0, x1, y1]})
+    sujet = next((p for p in polys if _pip_poly(p, lon, lat)), None)
+    voisins = set()
+    if sujet:
+        m, b = 0.0006, sujet["bbox"]
+        for p in polys:
+            if p is sujet:
+                continue
+            q = p["bbox"]
+            if q[0] <= b[2] + m and q[2] >= b[0] - m and q[1] <= b[3] + m and q[3] >= b[1] - m:
+                voisins.add(p["code"])
+    return {"polys": polys, "voisins": voisins, "sujet": {"code": sujet["code"], "nom": sujet["nom"], "insee": sujet["insee"]} if sujet else None}
+
+
+# JS : _compQuartier
+def _quartier(c, iris):
+    if not iris or not iris.get("sujet"):
+        c["_iris"] = None
+        return None
+    lat, lon = parse_float(c.get("_lat")), parse_float(c.get("_lon"))
+    if not (vrai(lat) and vrai(lon)):
+        c["_iris"] = None
+        return None
+    p = next((q for q in iris["polys"] if _pip_poly(q, lon, lat)), None)
+    if not p:
+        c["_iris"] = None
+        return None
+    rel = "meme" if p["code"] == iris["sujet"]["code"] else ("voisin" if p["code"] in iris["voisins"] else "autre")
+    c["_iris"] = {"code": p["code"], "nom": p["nom"], "rel": rel}
+    return c["_iris"]
+
+
+# JS : _compPertinence — note /100 : quartier 30 · distance 20 · surface 20 · typologie 10 · récence 15
+def pertinence(c, surface, is_appart, maintenant_ms):
+    q = c["_iris"]["rel"] if c.get("_iris") else None
+    sc_q = 100 if q == "meme" else 70 if q == "voisin" else 20 if q == "autre" else 50
+    d = c.get("_distanceM")
+    sc_dist = 50 if d is None else max(0, 100 - d / 12)
+    sd = parse_float(c.get("sbati"))
+    sd = sd if vrai(sd) else 0
+    sc_surf = max(0, 100 - abs(sd - surface) / surface * 250) if (sd > 0 and surface > 0) else 50
+    codtype = "111" if is_appart is False else "121"
+    sc_typo = 50 if c.get("codtypbien") is None else (100 if str(c["codtypbien"]) == codtype else 50)
+    sc_rec = 50
+    if c.get("datemut"):
+        age_m = (maintenant_ms - date_parse(c["datemut"])) / (30 * 86400000)
+        sc_rec = max(0, 100 - age_m * 2.5)
+    bonus = 12 if (d is not None and d <= 40) else 6 if (d is not None and d <= 100) else 0
+    return max(0, min(100, arrondi((sc_q * 30 + sc_dist * 20 + sc_surf * 20 + sc_typo * 10 + sc_rec * 15) / 95) + bonus))
+
+
+def _dense(items, thr):
+    ds = sorted(x for x in (c.get("_distanceM") for c in items) if x is not None and x >= 0)
+    if not ds:
+        return False
+    return ds[len(ds) // 2] < thr
+
+
+def _iqr(values, k):
+    xs = sorted(x for x in values if x > 0 and math.isfinite(x))
+    if len(xs) < 6:
+        return None
+
+    def q(p):
+        i = (len(xs) - 1) * p
+        lo, hi = math.floor(i), math.ceil(i)
+        return xs[lo] + (xs[hi] - xs[lo]) * (i - lo)
+    q1, q3 = q(0.25), q(0.75)
+    return {"lo": q1 - k * (q3 - q1), "hi": q3 + k * (q3 - q1)}
+
+
+def _med_haute(values):
+    xs = sorted(x for x in values if x > 0 and math.isfinite(x))
+    return xs[len(xs) // 2] if xs else 0
+
+
+# JS : _autoFilterDvfComps — seuils automatiques (aucun réglage de l'expert), puis plafond de 12 cochées
+def filtrer(arr, surface_bien, f, iris, maintenant_ms):
+    sel = lambda i: "" if f.get(i) is None else str(f.get(i))
+    dense = _dense(arr, F["denseDistM"])
+    hyper = _dense(arr, F["hyperDenseDistM"])
+    few = len(arr) < F["fewComps"]
+    band = F["surfBandVille"] if dense else F["surfBandRural"]
+    dist_max = F["distMaxDenseM"] if hyper else (F["distMaxVilleM"] if dense else F["distMaxRuralM"])
+    age_max = F["ageMaxVilleM"] if (dense and not few) else F["ageMaxRuralM"]
+    pk, cv = sel("expParking"), sel("expCave")
+    subj_annex = bool((pk and pk != "0") or cv == "1")
+
+    def px(c):
+        s, v = parse_float(c.get("sbati")), parse_float(c.get("valeurfonc"))
+        s, v = (s if vrai(s) else 0), (v if vrai(v) else 0)
+        return v / s if s > 0 else 0
+    fences = _iqr([px(c) for c in arr], F["iqrK"])
+    med = _med_haute([px(c) for c in arr])
+    for c in arr:
+        raisons = []
+        s = parse_float(c.get("sbati"))
+        s = s if vrai(s) else 0
+        p = px(c)
+        if surface_bien > 0 and s > 0 and abs(s - surface_bien) / surface_bien > band:
+            raisons.append("surface")
+        if p > 0 and fences and not (fences["lo"] <= p <= fences["hi"]) and not (med > 0 and abs(p - med) / med <= F["iqrMinRelDev"]):
+            raisons.append("€/m²")
+        if c.get("_distanceM") is not None and c["_distanceM"] > dist_max:
+            raisons.append("distance")
+        if c.get("datemut"):
+            age_m = (maintenant_ms - date_parse(c["datemut"])) / (30.44 * 86400000)
+            if age_m > age_max:
+                raisons.append("ancienneté")
+        if not subj_annex and parse_int(c.get("nblocmut")) == 2:
+            raisons.append("annexe")
+        c["_exclReasons"] = raisons
+        c["_selected"] = not raisons
+        c["_exclByRelevance"] = not c["_selected"]
+    if sum(1 for c in arr if c["_selected"]) < F["minKeep"] and arr:
+        def ecart(c):
+            s = parse_float(c.get("sbati"))
+            return abs((s if vrai(s) else 0) - surface_bien)
+        for c in sorted(arr, key=ecart)[:min(F["minKeep"], len(arr))]:
+            c.update(_selected=True, _exclReasons=[], _exclByRelevance=False)
+    is_app = sel("expBienType") != "maison" if "expBienType" in f else True
+    for c in arr:
+        _quartier(c, iris)
+        c["_compScore"] = pertinence(c, surface_bien, is_app, maintenant_ms)
+    retenues = sorted([c for c in arr if c["_selected"]], key=lambda c: -(c["_compScore"] or 0))
+    for c in retenues[F["maxKeep"]:]:
+        c.update(_selected=False, _exclByRelevance=True, _exclReasons=[f"au-delà des {F['maxKeep']} plus pertinentes"])
+    return arr
+
+
+# JS : _compsPlafonner — la liste garde les 100 ventes les plus pertinentes
+def plafonner(arr, surface, is_appart, iris, maintenant_ms):
+    total = len(arr)
+    for c in arr:
+        if not c.get("_iris"):
+            _quartier(c, iris)
+        c["_compScore"] = pertinence(c, surface, is_appart, maintenant_ms)
+    out = sorted(arr, key=lambda c: -(c["_compScore"] or 0))[:COMP_MAX_LISTE] if len(arr) > COMP_MAX_LISTE else arr
+    return out, {"total": total, "irisSujet": iris["sujet"]["nom"] if iris and iris.get("sujet") else None}
+
+
+def _tendance_cerema(lat, lon, insee, type_bien, maintenant_ms, timeout=25):
+    """JS : fetchTendance24mois — médianes trimestrielles (API DVF du Cerema). Rien si l'API ne répond pas."""
+    codtype = "111" if type_bien == "maison" else "121"
+    now = dt.datetime.fromtimestamp(maintenant_ms / 1000, tz=dt.timezone.utc)
+    annees = [now.year - 1, now.year - 2, now.year - 3]
+    code_arr = insee if str(insee or "").startswith(("751", "6938", "132")) else None
+    code_ville = None if code_arr else insee
+
+    def mutations(params):
+        tout = []
+        for y in annees:
+            url = (f"https://apidf-preprod.cerema.fr/dvf_opendata/mutations/?{params}&anneemut={y}"
+                   f"&codtypbien={codtype}&libnatmut=Vente&page_size=500")
+            # Une année qui ne répond pas sort de la série et change la tendance : l'application
+            # l'accepte dans le navigateur ; ici on réessaie, pour qu'un même dossier rende la même valeur.
+            for essai in range(4):
+                try:
+                    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "expertisia-skill"}),
+                                                timeout=timeout) as r:
+                        tout += json.loads(r.read().decode("utf-8")).get("results") or []
+                    break
+                except Exception:
+                    if essai == 3:
+                        print(f"[tendance] observatoire DVF muet pour {params} {y}", file=sys.stderr)
+                    time.sleep(1.5 * (essai + 1))
+        return tout
+    d = 0.0098
+    bbox = f"{lon - d:.4f},{lat - d:.4f},{lon + d:.4f},{lat + d:.4f}"
+    loc = date_locale(maintenant_ms)   # JS : dateLimit.setMonth(getMonth() - 24), heure de Paris
+    try:
+        limite = loc.replace(year=loc.year - 2)
+    except ValueError:                 # 29 février → 1er mars, comme Date
+        limite = loc.replace(year=loc.year - 2, month=3, day=1)
+
+    def trimestres(muts):
+        if not muts:
+            return None
+        g = {}
+        for m in muts:
+            try:
+                dd = dt.datetime.fromisoformat(str(m.get("datemut"))[:10]).replace(tzinfo=dt.timezone.utc)
+            except ValueError:
+                continue
+            s, v = _f(m.get("sbati")) or 0, _f(m.get("valeurfonc")) or 0
+            if dd >= limite and s > 10 and v > 5000:
+                g.setdefault(f"{dd.year}-T{(dd.month - 1) // 3 + 1}", []).append(v / s)
+        res = [{"trimestre": q, "mediane": arrondi(statistics.median(v))} for q, v in sorted(g.items())]
+        return res if len(res) >= 2 else None
+    return {"quartier": trimestres(mutations(f"in_bbox={bbox}")),
+            "arrondissement": trimestres(mutations(f"code_insee={code_arr}")) if code_arr else None,
+            "ville": trimestres(mutations(f"code_insee={code_ville}")) if code_ville else None}
+
+
+def _taux_serie(ts):
+    """JS : _tauxSerieTrimestrielle — pente de Theil-Sen sur le logarithme des médianes."""
+    pts = []
+    for t in ts or []:
+        q = str(t.get("trimestre") or "")
+        if len(q) == 7 and q[4:6] == "-T" and t.get("mediane", 0) > 0:
+            pts.append((int(q[:4]) + (int(q[6]) - 1) / 4, math.log(t["mediane"])))
+    if len(pts) < 2:
+        return None
+    pentes = sorted((pts[b][1] - pts[a][1]) / (pts[b][0] - pts[a][0]) for a in range(len(pts)) for b in range(a + 1, len(pts)))
+    r = math.exp(pentes[len(pentes) >> 1]) - 1
+    return r if math.isfinite(r) else None
+
+
+# JS : _apTendanceSecteur — tendance du secteur : observatoire DVF, sinon indice Notaires-INSEE
+def tendance_secteur(lat, lon, insee, type_bien, maintenant_ms, en_ligne=True):
+    rate, source = 0, ""
+    t = _tendance_cerema(lat, lon, insee, type_bien, maintenant_ms) if en_ligne else None
+    ts = None
+    if t:
+        for k in ("quartier", "arrondissement", "ville"):
+            if t.get(k) and len(t[k]) >= 2:
+                ts = t[k]
+                break
+    if ts and ts[0]["mediane"] > 0:
+        r = _taux_serie(ts)
+        rate = r if r is not None else (ts[-1]["mediane"] / ts[0]["mediane"]) ** (1 / max(0.5, (len(ts) - 1) / 4)) - 1
+        source = "observatoire local (DVF)"
+    else:
+        dep = str(insee or "")[:2]
+        if dep in NOTAIRES_EVO1AN:
+            rate, source = NOTAIRES_EVO1AN[dep], "indice Notaires-INSEE (dépt)"
+        else:
+            rate, source = NOTAIRES_EVO1AN["FR"], "indice Notaires-INSEE (national)"
+    if not math.isfinite(rate):
+        rate = 0
+    return max(-0.15, min(0.15, rate)), source

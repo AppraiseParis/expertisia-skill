@@ -74,6 +74,45 @@ Les cartes sont dessinées sur le Plan IGN de la Géoplateforme, l'urbanisme vie
 
 Le modèle de langage ne donne jamais de valeur. Les nombres sortent de `scripts/expertise.py`, et le même dossier donne toujours la même valeur.
 
+## Le moteur de l'application
+
+Depuis la version 1.1, un appartement ou une maison (viager compris) est évalué par le moteur de l'application Expertisia, recopié ligne à ligne en Python dans `scripts/moteur_app/` : choix des ventes, ajustements, pondération des méthodes, grille de décotes avec non-cumul, décotes d'environnement. Chaque fonction cite en commentaire la fonction JavaScript qu'elle reprend.
+
+Trois bancs le vérifient (`tests/test_moteur_app.py`) :
+
+- les 30 dossiers de référence de l'application, dont le témoin à 541 935 € : 30 sur 30 à l'euro, détails de calcul compris ;
+- le 10 rue Oberkampf tel que l'application l'a calculé, ventes figées : 723 555 € au moteur, 595 233 € après la grille, à l'euro ;
+- le choix des ventes sur les mêmes lignes DVF : les 100 ventes gardées, leur score et les 12 retenues sont ceux de l'application.
+
+Sur un même dossier, l'écart qui reste entre l'application et le skill vient seulement des données :
+
+- les ventes : le skill interroge geo-dvf en ligne, l'application lit sa propre copie de DVF ;
+- la tendance du secteur, les loyers d'annonce, le zonage, les risques et les nuisances sont lus le jour du calcul ;
+- l'emplacement chiffré (équipements, desserte) vient d'un service privé de l'application : le skill laisse les curseurs « transport » et « commerces » à leur valeur par défaut, sauf saisie dans le dossier.
+
+Le dossier d'exemple, recalculé le 5 décembre 2026 sur les ventes en ligne, donne 581 477 € ; l'application avait trouvé 595 233 € le 4 décembre sur ses propres ventes. Avec ses ventes à elle, le skill trouve aussi 595 233 €. L'écart de 2,3 % tient aux données : les ventes de geo-dvf ne sont pas celles de la copie DVF de l'application, et la tendance du secteur est relue le jour du calcul.
+
+Deux comportements de l'application sont reproduits tels quels, parce qu'ils changent la valeur :
+
+- la recherche des ventes à 1 km s'arrête à 600 lignes, sans ordre imposé ; la base les rend dans l'ordre de son index (latitude, longitude), si bien qu'en ville dense seule la partie sud du carré est lue ;
+- à la saisie de l'adresse, le loyer d'annonce est lu pour un T1-T2 quel que soit le nombre de pièces du bien, faute de lire celui du formulaire d'expertise.
+
+`"moteur": "skill"` dans le dossier rend l'ancien calcul du skill (barème YAML, curseurs saisis). Le reste de ce README le décrit encore quand il parle du barème, des décotes saisies et de la pondération 80/20.
+
+### Où la méthode du skill cédait à celle de l'application
+
+| Point | Ancien calcul du skill | Application, désormais retenue |
+|---|---|---|
+| Pondération d'un bien libre | 80 % comparaison, 20 % capitalisation | comparaison seule ; la capitalisation reste au rapport en contrôle, sans poids |
+| Loyer de marché | saisi par l'expert, sinon loyer de référence de l'encadrement, sinon loyer d'annonce DHUP ; sans loyer, le calcul s'arrête | saisi par l'expert, sinon loyer d'annonce DHUP de la commune ; jamais d'arrêt |
+| Décotes | valeurs saisies par l'expert, justification obligatoire, plafond par famille | curseurs pré-remplis d'après la description (bruit, luminosité, exposition, vis-à-vis, environnement…), réglables ; non-cumul sur les valeurs ; commercialité bornée à −45 % et +30 % |
+| Coefficients | barème YAML appliqué à la médiane (état, étage, vue, vis-à-vis, côté, DPE) | étage, DPE et localisation dans la comparaison ; le reste passe par la grille |
+| Ventes | 10 à 15 ventes notées, 500 m, 24 mois, surface à ± 15 %, cinq ans interrogés | 1 km, deux ans, surface de 55 à 145 %, filtre de l'écran, puis les 12 plus pertinentes, le quartier IRIS avant la distance |
+| Indexation | tendance mesurée sur les ventes du secteur | médianes trimestrielles de l'observatoire DVF, sinon indice Notaires-INSEE du département |
+| Finalité fiscale | seules les ventes antérieures à la date de valeur | pas de filtre propre à la finalité |
+| Valeur et fourchette | arrondies au millier | à l'euro, fourchette à ± 8 % (± 15 % pour un bien atypique) |
+| Annexes | coefficients et forfaits du barème YAML | surface utile pondérée de la Charte (balcon × 0,2…), cave et parking au forfait de zone |
+
 ## Ce qui est dans le dossier
 
 | Fichier | Rôle |
@@ -104,8 +143,8 @@ Un coefficient sorti de sa plage est refusé s'il n'est pas justifié par écrit
 
 | Bien | Noms reconnus | Méthode principale | Recoupements | Flux actualisés (DCF) | Contrôle |
 |---|---|---|---|---|---|
-| Appartement | studio, duplex, triplex ; loft et souplex classés atypiques | comparaison directe (ventes DVF) | capitalisation (20 % si libre, davantage si loué), contrôle par la pièce principale | recoupement, sans poids | exemple figé par les tests |
-| Maison | pavillon, villa | comparaison directe (ventes DVF) | capitalisation, sol + construction | recoupement, sans poids | exemple figé par les tests |
+| Appartement | studio, duplex, triplex ; loft et souplex classés atypiques | comparaison directe (ventes DVF), moteur de l'application | capitalisation (sans poids si libre), contrôle par la pièce principale | recoupement, sans poids | parité à l'euro, 30 dossiers + Oberkampf |
+| Maison | pavillon, villa | comparaison directe (ventes DVF), moteur de l'application | capitalisation, coût de remplacement | recoupement, sans poids | parité à l'euro, 30 dossiers |
 | Bien atypique (loft, souplex, ou `bien.atypique`) | — | comme l'appartement ou la maison | fourchette élargie et réserve au rapport | recoupement, sans poids | tests |
 | Immeuble de rapport (en bloc) | immeuble de rapport | capitalisation du revenu net de l'état locatif | comparaison d'immeubles entiers, contrôle par la découpe | recoupement ou méthode principale, au choix de l'expert | parité à l'euro, 3 dossiers |
 | Terrain à bâtir | terrain | comparaison des terrains à bâtir (DVF) ; compte à rebours promoteur dès qu'une surface de plancher est saisie | l'autre méthode, sans poids | non | parité à l'euro, 3 dossiers |
@@ -226,6 +265,8 @@ cd scripts && python -m immo_commun.rapport ../sortie/rapport.json \
 La lecture automatique des pièces en ligne de commande demande une clé d'API, facultative, et le fournisseur de votre choix : voir « Modèle d'IA testé et politique d'usage ». Dans Claude ou ChatGPT, aucune clé n'est nécessaire : le modèle de votre abonnement lit les pièces.
 
 ## Choix des comparables
+
+Pour un logement, c'est la sélection de l'application qui s'applique (voir « Le moteur de l'application ») ; l'expert y décoche ou recoche une vente par sa clé (`date|prix|surface|adresse`, donnée dans `resultat.json`) avec le même `comparables_choix`. Ce qui suit vaut pour l'ancien calcul du skill.
 
 Les ventes du quartier se comptent souvent par centaines. Le skill n'en garde que les 10 à 15 ventes les plus semblables au bien :
 
@@ -360,7 +401,7 @@ n'affirmons pas que les données restent en Europe.
 
 ## Limites
 
-Les types calculés sont ceux du tableau « Biens couverts » ; les autres arrêtent le calcul en le disant. La méthode reprend celle de l'outil Expertisia en la simplifiant : elle ne donne pas la même valeur à l'euro près. DVF ne couvre ni l'Alsace-Moselle ni Mayotte.
+Les types calculés sont ceux du tableau « Biens couverts » ; les autres arrêtent le calcul en le disant. Pour un logement, le moteur est celui de l'application, à l'euro près sur les mêmes entrées ; les écarts qui restent viennent des données (voir « Le moteur de l'application »). Quand il y a moins de trois ventes à 1 km, l'application passe à une autre source de ventes que le skill n'a pas : le skill reprend alors son ancien calcul et le signale. DVF ne couvre ni l'Alsace-Moselle ni Mayotte.
 
 ## Le socle commun
 
@@ -372,7 +413,7 @@ Les types calculés sont ceux du tableau « Biens couverts » ; les autres arrê
 IMMO_SCRIPTS=expertisia/scripts python -m unittest discover -s tests
 ```
 
-Les tests tournent sur des ventes fictives et sans réseau. Ils passent aussi à chaque push (GitHub Actions).
+Les tests tournent sans réseau, sur des ventes fictives et sur les bancs figés du moteur de l'application (`tests/moteur_app/`). Ils passent aussi à chaque push (GitHub Actions).
 
 ## Licence
 

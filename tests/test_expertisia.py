@@ -17,6 +17,9 @@ def lancer(dossier, marche=None):
         with open(os.path.join(tmp, "marche.json"), "w", encoding="utf-8") as f:
             json.dump(marche, f)
     dossier.setdefault("dvf_csv", [fabriquer(os.path.join(tmp, "dvf.csv"))])
+    # Ces tests décrivent l'ancien calcul du skill ; le moteur de l'application a les siens
+    # (tests/test_moteur_app.py et TestMoteurApplication ci-dessous).
+    dossier.setdefault("moteur", "skill")
     p = os.path.join(tmp, "dossier.json")
     with open(p, "w", encoding="utf-8") as f:
         json.dump(dossier, f)
@@ -252,6 +255,9 @@ class TestExpertise(unittest.TestCase):
             d = json.load(f)
         d["bien"].update(lat=LAT, lon=LON, code_commune="75111")
         d["donnees_publiques"] = {}
+        d["decotes"] = {"bruit": {"valeur": -0.03, "justification": "Rue passante, double vitrage ancien côté rue."},
+                        "luminosite": {"valeur": -0.04, "justification": "Séjour au nord, immeuble en face à 12 m."},
+                        "exposition": {"valeur": -0.02, "justification": "Orientation nord."}}
         _, r = lancer(d)
         m = {x["id"]: x["valeur"] for x in r["methodes"]}
         self.assertEqual((m["comparaison"], m["capitalisation"]), (481861, 581925))
@@ -718,6 +724,44 @@ class TestExpertise(unittest.TestCase):
         self.assertEqual(ex[0]["page"], 1, "la page retrouvée fait foi")
         self.assertTrue(os.path.exists(ex[0]["img"]))
         self.assertEqual(ex[1]["etat"], "absent", "une pièce manquante garde son extrait, avec son statut")
+
+
+class TestMoteurApplication(unittest.TestCase):
+    """Le dossier passe par le moteur de l'application (hors ligne, ventes de test, horloge figée)."""
+
+    def dossier(self, **bien):
+        d = base(**bien)
+        d.pop("methode_unique")
+        d.update(moteur="application", horloge="2026-01-15T10:00:00Z")
+        return d
+
+    def test_valeur_du_moteur_et_de_sa_grille(self):
+        _, r = lancer(self.dossier(bruit="modere", luminosite="faible"))
+        self.assertEqual(r["moteur"], "application")
+        m = r["moteur_application"]
+        self.assertEqual(r["valeur_retenue"], round(m["cascade"][-1][1]))
+        self.assertEqual(m["entree"]["f"]["expBruit"], "modere")
+        self.assertLess(m["curseurs"]["luminosite"], 0)
+        self.assertEqual(r["fourchette"], [round(r["valeur_retenue"] * 0.92), round(r["valeur_retenue"] * 1.08)])
+        self.assertEqual(sum(1 for v in m["ventes"] if v["retenue"]), 
+                         len(next(b for b in r["_rapport"]["sections"]["annexe_comparables"]["blocs"] if b.get("brut"))["brut"]))
+        p = {x["id"]: x["poids"] for x in r["methodes"]}
+        self.assertEqual(p["comparaison"], 1.0)
+
+    def test_curseur_regle_par_l_expert(self):
+        d = self.dossier(bruit="modere")
+        d["decotes"] = {"bruit": {"valeur": -0.02, "justification": "Double vitrage récent."}}
+        _, r = lancer(d)
+        self.assertEqual(r["moteur_application"]["curseurs"]["bruit"], -0.02)
+        self.assertIn("Double vitrage récent.", [l["justification"] for l in r["decotes"]])
+
+    def test_vente_decochee(self):
+        _, r = lancer(self.dossier())
+        cle = next(v["cle"] for v in r["moteur_application"]["ventes"] if v["retenue"])
+        d = self.dossier()
+        d["comparables_choix"] = {"exclure": {cle: "vente entre apparentés"}}
+        _, r2 = lancer(d)
+        self.assertFalse(next(v for v in r2["moteur_application"]["ventes"] if v["cle"] == cle)["retenue"])
 
 
 if __name__ == "__main__":

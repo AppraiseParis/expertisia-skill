@@ -46,6 +46,8 @@ from moteurs import terrain as M_TERRAIN  # noqa: E402
 from moteurs import viager as M_VIAGER  # noqa: E402
 from immo_commun import selection as S  # noqa: E402
 from immo_commun.rapport import euros, nombre, pct  # noqa: E402
+from moteur_app import pont as PONT  # noqa: E402
+from moteur_app import rapport as RAPP  # noqa: E402
 
 FISCALES = {"succession", "donation", "ifi", "fiscale"}
 
@@ -390,6 +392,27 @@ def evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb, dat
           f"fiabilité {r['fiabilite']}/100 → {a.sortie}/rapport.json")
 
 
+def moteur_application(a, dos, bien, pub, date_valeur):
+    """Valeur du moteur de l'application. Les ventes : lignes DVF du carré de 1 km autour du bien, des
+    trois derniers millésimes (fichier `dvf_application_fichier` du dossier, sinon geo-dvf en ligne)."""
+    fich = dos.get("dvf_application_fichier")
+    cache = os.path.join(a.sortie, "dvf-application.json")
+    fournis = dos.get("dvf_fichiers") or dos.get("dvf_csv")
+    if fournis and not fich:   # ventes fournies par l'utilisateur (hors ligne) : les mêmes servent ici
+        base = os.path.dirname(os.path.abspath(a.dossier))
+        return PONT.evaluer(dos, bien, pub, date_valeur, D.lire([c if os.path.isabs(c) else os.path.join(base, c) for c in fournis]),
+                            en_ligne=not a.hors_ligne)
+    if fich or os.path.exists(cache):   # relance (choix de l'expert) : les ventes déjà interrogées servent
+        with open(os.path.join(os.path.dirname(os.path.abspath(a.dossier)), fich) if fich else cache, encoding="utf-8") as f:
+            lignes = json.load(f)
+    else:
+        an = dt.date.today().year
+        lignes = D.charger(annees=range(an - 2, an + 1), lat=bien["lat"], lon=bien["lon"], rayon=1000)
+        with open(cache, "w", encoding="utf-8") as f:
+            json.dump(lignes, f, ensure_ascii=False)
+    return PONT.evaluer(dos, bien, pub, date_valeur, lignes, en_ligne=not a.hors_ligne)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Expertise en valeur vénale")
     ap.add_argument("dossier")
@@ -458,9 +481,19 @@ def main(argv=None):
         bien["dpe_source"] = f"base des DPE de l'ADEME, n° {d_pub['detail'].get('numero')} du {d_pub['detail'].get('date')}"
     if bien["type"] in MOTEURS:
         return evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb, date_valeur)
+    # Logement : la valeur sort du moteur de l'application, copié à l'identique (moteur_app/).
+    # `"moteur": "skill"` dans le dossier garde l'ancien calcul du skill.
+    APPM, appm_note = None, None
+    if dos.get("moteur", "application") == "application":
+        try:
+            APPM = moteur_application(a, dos, bien, pub, date_valeur)
+        except PONT.HorsPerimetre as e:
+            appm_note = (f"Le moteur de l'application n'a pas pu servir ({e}) : la valeur est celle de l'ancien "
+                         "calcul du skill, qui ne reproduit pas l'application.")
+            print(f"[moteur] {appm_note}", file=sys.stderr)
     # Choix des comparables : filtres + score de similarité (barème `selection`), puis le choix de
     # l'expert (dossier `comparables_choix`). Une exclusion sans motif est refusée.
-    choix = dos.get("comparables_choix") or {}
+    choix = {} if APPM else (dos.get("comparables_choix") or {})   # avec l'application, le choix porte sur ses ventes
     an = int(date_valeur[:4])
     try:
         comps = D.obtenir(bien, date_valeur, cf, dos.get("dvf_fichiers") or dos.get("dvf_csv"), dos.get("rayon", 500),
@@ -475,7 +508,8 @@ def main(argv=None):
     corps = res["valeur"] - forf + res["travaux"]
 
     # Décotes de l'expert (curseurs)
-    k_dec, l_dec, err = decotes(dos.get("decotes") or {}, cfg_dec)
+    # avec le moteur de l'application, les décotes du dossier sont des curseurs de sa grille (moteur_app.pont)
+    k_dec, l_dec, err = decotes({} if APPM else (dos.get("decotes") or {}), cfg_dec)
     if err:
         sys.exit("Décotes refusées :\n- " + "\n- ".join(err))
     v_comp = corps * k_dec + forf - res["travaux"]
@@ -521,7 +555,7 @@ def main(argv=None):
     # Bien libre : toujours deux méthodes. Sans loyer de marché, le calcul s'arrête, sauf méthode unique
     # demandée expressément par l'expert, avec sa justification (reprise en réserve au rapport).
     unique = str((dos.get("methode_unique") or {}).get("justification") or "").strip()
-    if profil == "libre" and not cap and not unique:
+    if profil == "libre" and not cap and not unique and not APPM:
         sys.exit("Calcul arrêté : un bien libre s'évalue par deux méthodes, et aucun loyer de marché n'est disponible "
                  "(ni loyer de référence de l'encadrement, ni loyer d'annonce publié pour la commune). Renseignez le loyer "
                  "de marché tiré de vos références (bien.loyer_marche_m2_mensuel, €/m²/mois) ou, à titre exceptionnel, "
@@ -630,6 +664,52 @@ def main(argv=None):
     ecart = P["fourchette"]["valeur"]["atypique" if atyp else "courant"]
     valeur = C.arrondi(v)
     bas, haut = C.fourchette(valeur, ecart)
+    if APPM:  # l'application prévaut : valeur, méthodes, curseurs, ventes
+        ra, ga = APPM["resultat"], APPM["grille"]
+        valeur, (bas, haut) = APPM["valeur"], APPM["fourchette"]
+        methodes = RAPP.methodes(ra)
+        poids = {m["id"]: m["poids"] for m in methodes}
+        v_comp = ra["comparaison"]
+        cap = None
+        if ra.get("capitalisation") and ra.get("tauxCap"):
+            t = ra["tauxCap"] if ra["tauxCap"] < 1 else ra["tauxCap"] / 100
+            cap = {"valeur": round(ra["capitalisation"]), "taux": t, "revenu_net": round(ra["capitalisation"] * t),
+                   "loyer_annuel": round(ra["capitalisation"] * t / 0.85), "origine_loyer": None,
+                   "base": "loyer de marché retenu par le moteur (saisie de l'expert, sinon loyer d'annonce DHUP de la commune)"}
+        divergence = abs(cap["valeur"] - v_comp) / v_comp if cap else None
+        profil, zone, zone_src = ra.get("profilPonderation") or profil, ra.get("zone") or zone, None
+        origine = f"pondération du moteur ({ra.get('poidsDetail')})"
+        v_pp = ra["valeurRetenue"]          # moyenne pondérée des méthodes, avant les curseurs
+        v_libre = next((v_ for lib, v_ in reversed(ga.get("etapes") or []) if lib not in ("Viager occupé", "Droit évalué", "Finalité")), valeur)
+        r_droit = ra.get("ratioDroit") or 1
+        droit_txt = ra.get("noteJuridique") or None
+        if viager is not None:
+            # Le moteur calcule le viager sur sa valeur avant la grille, puis applique le ratio occupé/libre à la
+            # valeur après la grille : les montants du rapport sont ceux que ce ratio donne sur la valeur retenue.
+            vg = M_VIAGER.calculer(viager, v_libre, dos.get("droit"))
+            va_ = ra.get("viager") or {}
+            if va_.get("valeurOccupee"):
+                occ = valeur
+                bq = min(float(viager.get("bouquet") or 0), occ)
+                vg.update(valeur_libre=round(v_libre), valeur_occupee=occ, duh=round(v_libre - occ), bouquet=round(bq),
+                          capital=round(occ - bq), rente_annuelle=round((occ - bq) / va_["facteur"]) if va_.get("facteur") else vg["rente_annuelle"],
+                          ratio=ra.get("ratioViager") or vg["ratio"])
+                vg["rente_mensuelle"] = round(vg["rente_annuelle"] / 12)
+                vg["lignes"] = [x for x in vg["lignes"] if not x.startswith(("Bouquet", "Droit d'usage", "Valeur"))] + [
+                    f"Moteur de l'application : droit d'usage et d'habitation de {euros(va_['duh'])} sur sa valeur avant "
+                    f"curseurs ({euros(va_['valeurLibre'])}), soit un ratio occupé/libre de {pct(vg['ratio'], 1, False)}, "
+                    f"appliqué à la valeur libre retenue de {euros(round(v_libre))} : valeur occupée {euros(occ)}.",
+                    f"Bouquet {euros(vg['bouquet'])} ; capital converti en rente {euros(vg['capital'])}, soit "
+                    f"{euros(vg['rente_annuelle'])} par an au facteur {nombre(va_['facteur'], 3)}."]
+        l_dec = RAPP.lignes_decotes(ga, APPM["forcees"],
+                                    {k: (v_ or {}).get("justification") for k, v_ in (dos.get("decotes") or {}).items() if isinstance(v_, dict)},
+                                    bien.get("observations") or {})
+        ret_a, ec_a = RAPP.comparables(APPM["comparables"])
+        res.update(comparables=ret_a, ecartees=ec_a, stats=RAPP.stats(ret_a), prix_m2_base=ra.get("dvfMed") and RAPP.stats(ret_a).get("mediane") or 0,
+                   surface_ponderee=ra.get("surfaceUtilePonderee") or bien["surface"], indexation=APPM["meta"].get("tauxAnnuelSecteur"),
+                   rayon_m=1000, lignes_bareme=[], annexes=[], forfaits=[], travaux=0, detail=[], selection=None,
+                   zone_source="moteur de l'application")
+        atyp = bool(ra.get("atypique"))
     srcs = dos.get("sources") or {}
 
     # ── Pièces, extraits, environnement, cartes ────────────────────────────
@@ -653,6 +733,8 @@ def main(argv=None):
                     s_["page"] = e["page"]
                 s_["verifiee"] = True
     score, score_det = fiabilite(res, mission, srcs)
+    if APPM:
+        score, score_det = APPM["resultat"].get("scoreFiabilite") or score, list(APPM["resultat"].get("fiabiliteDetails") or score_det)
     env = dos.get("environnement_donnees")
     if env is None and not a.hors_ligne:
         from immo_commun import environnement as ENV
@@ -678,6 +760,16 @@ def main(argv=None):
                 "viager": {k: x for k, x in vg.items() if k != "lignes"} if vg else None, "fiabilite": score, "fiabilite_detail": score_det, "extraits": extraits, "environnement": env,
                 "donnees_publiques": pub, "zone_capitalisation": zone, "zone_capitalisation_source": zone_src,
                 "cartes": cartes, **{k: res[k] for k in res if k not in ("comparables",)}}
+    if APPM:  # trace du calcul de l'application : entrées du moteur, résultat, curseurs, cascade
+        resultat.update(valeur_pleine_propriete=round(v_libre), valeur_libre=round(v_libre), coef_decotes=None,
+                        moteur="application",
+                        moteur_application={"entree": {k: APPM["entree"][k] for k in ("f", "st", "compMeta")},
+                                            "resultat": APPM["resultat"], "curseurs": APPM["grille"]["valeurs"],
+                                            "non_cumul": APPM["grille"]["nonCumul"], "cascade": APPM["grille"]["etapes"],
+                                            "nuisances": APPM["nuisances"], "horloge_ms": APPM["horloge"],
+                                            "ventes": [{"cle": c["_key"], "retenue": bool(c.get("_selected")),
+                                                        "score": c.get("_compScore"), "iris": (c.get("_iris") or {}).get("rel"),
+                                                        "motifs": c.get("_exclReasons") or []} for c in APPM["comparables"]]})
     with open(os.path.join(a.sortie, "resultat.json"), "w", encoding="utf-8") as f:
         json.dump(resultat, f, ensure_ascii=False, indent=1)
 
@@ -698,9 +790,11 @@ def main(argv=None):
     if fiscale:
         reserves.append("Finalité fiscale : seules les ventes antérieures à la date de valeur ont été retenues "
                         "(Cass. com. 29/11/1994 n° 92-21898 ; 18/12/2007 n° 06-18879).")
+    if appm_note:
+        reserves.append(appm_note)
     if atyp:
         reserves.append(f"Bien atypique, sans comparable strict : la fourchette est élargie à ± {ecart:.0%}.")
-    if profil == "libre" and not cap:
+    if profil == "libre" and not cap and not APPM:
         reserves.append("Aucun loyer de marché n'a pu être retenu (ni saisi par l'expert, ni loyer de référence de l'encadrement, "
                         "ni loyer d'annonce publié pour la commune) : la capitalisation n'a pas été calculée et la valeur repose "
                         f"sur la seule comparaison, à la demande de l'expert ({unique.rstrip('.')}).")
@@ -905,7 +999,7 @@ def main(argv=None):
         pond_blocs.append({"type": "texte", "texte": f"⚠ Écart entre méthodes de {divergence:.0%} (seuil {pond['divergence']:.0%}) : "
                                                      "à commenter par l'expert."})
     if r_droit != 1:
-        pond_blocs.append({"type": "cles", "paires": [["Valeur en pleine propriété", euros(C.arrondi(v_pp))],
+        pond_blocs.append({"type": "cles", "paires": [["Valeur en pleine propriété", euros(round(v_libre) if APPM else C.arrondi(v_pp))],
                                                       ["Ratio du droit évalué", pct(r_droit, 0, False)],
                                                       ["Valeur du droit", euros(valeur)]]})
 
@@ -987,6 +1081,24 @@ def main(argv=None):
             {"type": "texte", "texte": "Je soussigné certifie que :"}, {"type": "liste", "elements": certif},
             {"type": "texte", "texte": independance}]},
     }
+    if APPM:
+        meth_a, casc_a = RAPP.blocs(APPM, euros, pct, nombre)
+        secs["methodologie"]["blocs"] = meth_a
+        secs["ajustements"] = {"titre": "De la valeur de marché brute à la valeur retenue", "blocs": casc_a}
+        vl_a = APPM["resultat"].get("valeurLibreTheorique") or 0
+        secs["decotes"]["blocs"] = [
+            {"type": "tableau", "colonnes": ["Famille", "Curseur", "Plein", "Retenu", "Impact", "Justification"],
+             "lignes": [[l["famille"], l["item"], pct(l["saisie"]), pct(l["retenue"]), euros(round(vl_a * l["retenue"])),
+                         l["justification"] + (" — non-cumul avec un facteur corrélé" if l["non_cumul"] else "")] for l in l_dec],
+             "largeurs": [0.13, 0.17, 0.08, 0.08, 0.11, 0.43]}] if l_dec else [
+            {"type": "texte", "texte": "Aucun curseur de décote ou de surcote n'est déplacé."}]
+        inf = APPM["info"]
+        secs["marche"]["blocs"].insert(1, {"type": "texte", "texte":
+            f"Ventes choisies comme dans l'application : ventes d'un seul logement du même type à moins de 1 km, des deux "
+            f"dernières années, de surface comprise entre 55 % et 145 % de celle du bien ; filtre de l'écran (surface, prix "
+            f"atypiques, distance, ancienneté), puis les 12 plus pertinentes, le quartier IRIS du bien comptant plus que la "
+            f"distance{' (IRIS ' + inf['iris']['nom'] + ')' if inf.get('iris') else ''}. Tendance du secteur : "
+            f"{pct(APPM['meta'].get('tauxAnnuelSecteur') or 0, 2)} par an ({inf.get('tendance_source') or 'n.d.'})."})
     if extraits:
         bl = [{"type": "texte", "texte": "Chaque donnée reprise ci-dessous a été lue dans une pièce communiquée. L'extrait "
                                           "reproduit la zone d'où elle provient, surlignée, avec son contexte, pour qu'elle se "

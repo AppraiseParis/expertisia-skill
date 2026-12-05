@@ -261,6 +261,9 @@ def construire(c, forme="expertise"):
 
     # Méthodes
     brute = res["prix_m2_base"] * res["surface_ponderee"] + sum(f["valeur"] for f in res["forfaits"])
+    am = c.get("APPM")   # logement calculé par le moteur de l'application : ses lignes de calcul font foi
+    if am:
+        brute = am["resultat"].get("valeurLibreTheorique") or brute
     cr = (res.get("selection") or {}).get("criteres") or {}
     dc = [f"{nb} retenues sur {len(comps) + len(res.get('ecartees') or [])} ventes similaires ({per}, rayon {rayon} m"
           + (f", surface ±{round(cr['surface_tolerance'] * 100)}%" if cr.get("surface_tolerance") else "") + ")",
@@ -329,7 +332,7 @@ def construire(c, forme="expertise"):
             b_ = round(l["saisie"] * 100)
             ajust += f" <span style=\"color:#5b6068;\">(brut {'+' if b_ > 0 else ''}{b_}%, corrélé)</span>"
             nc.append(f"{l['item']} {virgule(l['saisie'] * 100, 0)} %→{virgule(l['retenue'] * 100, 0)} %")
-        aj.append([esc(l["item"]), "Appréciation expert", ajust, ("+" if net > 0 else "−") + fmtE(abs(round(brute * l["retenue"]))),
+        aj.append([esc(l["item"]), "Appréciation expert" if l.get("forcee", True) else "Donnée objective", ajust, ("+" if net > 0 else "−") + fmtE(abs(round(brute * l["retenue"]))),
                    esc(l["justification"])])
     prof = {"libre": "libre", "loue_marche": "loué au prix du marché", "loue_sous_marche": "loué sous le marché",
             "loue_tres_sous_marche": "loué très sous le marché"}.get(c["profil"], c["profil"])
@@ -348,6 +351,12 @@ def construire(c, forme="expertise"):
                      "divergence": div, "droit": droit,
                      "note_juridique": esc(c["droit_txt"]) if c.get("droit_txt") else None,
                      "deductions": fmtE(res["travaux"]) if res.get("travaux") else None}
+
+    if am:
+        ra = am["resultat"]
+        S["methodes"]["comparaison"] = {"detail": list(ra.get("detailComp") or []), "brute": fmtE(round(brute))}
+        S["methodes"]["capitalisation"] = {"detail": list(ra.get("detailCap") or []) if ra.get("capitalisation") else [],
+                                           "valeur": fmtE(round(ra["capitalisation"])) if ra.get("capitalisation") else None}
 
     # Appréciation : ajustements réellement appliqués
     plus, moins = [], []

@@ -86,8 +86,29 @@ En ligne de commande, avec une clé d'API facultative, depuis `scripts/` :
 Posez-les **en une seule fois**, groupées, avec les options du barème
 (`bareme/bareme.yaml`, champ `question` de chaque critère) : état, vue, vis-à-vis, rue ou cour,
 et pour la mission : mandant, finalité, date de valeur, référentiel, visite.
-Puis proposez les curseurs de `bareme/decotes.yaml` (bruit, luminosité, plan, standing,
-copropriété, risques…) : l'expert répond par une valeur et une phrase de justification, ou passe.
+
+**Appartement, maison, viager** : le calcul est celui du moteur de l'application
+(`scripts/moteur_app/`). Il lit la description du bien et en déduit lui-même les curseurs de
+décote. Demandez donc la description, avec le vocabulaire du formulaire de l'application, dans
+`bien` : `bruit` (calme, modere, fort), `luminosite` (faible, moyenne, bonne, excellente),
+`exposition` (nord, est, sud, traversant), `standing` (faible, standard, bon, luxe),
+`qualite_rue` (devalorisee, standard, recherchee), `parties_communes` (degrade, moyen, bon,
+excellent), `hauteur` (bas, standard, haut, treshaut), `adresse_prime`, `copro_fragile`,
+`gros_travaux_prevus` (oui ou non), `travaux` et `travaux_copro` (€), `annee_construction`,
+`parking` (0, 1, 2). `environnement` (voie_ferree, boulevard, rue_calme, cour_jardin) est
+suggéré par le script d'après les nuisances relevées à l'adresse ; l'expert peut le fixer. Un
+curseur réglé par l'expert va dans `"decotes": {"bruit": {"valeur": -0.03, "justification": "…"}}`
+avec les clés de la grille de l'application (etage, bruit, visavis, luminosite, vue, plan,
+standing, exposition, surface_typo, localisation, etat_interieur, dpe, vetuste_immeuble,
+copropriete, occupation, juridique, technique, liquidite) ; il remplace la suggestion.
+Ce qui suit sur le loyer de marché et la pondération 80/20 ne vaut que pour l'ancien calcul
+(`"moteur": "skill"`) : avec le moteur de l'application, un bien libre est évalué par la seule
+comparaison, et la capitalisation d'un loyer de marché (celui de l'expert, sinon le loyer
+d'annonce DHUP) reste en contrôle sans poids.
+
+Pour les autres types, proposez les curseurs de `bareme/decotes.yaml` (bruit, luminosité, plan,
+standing, copropriété, risques…) : l'expert répond par une valeur et une phrase de
+justification, ou passe.
 
 Si le bien est loué : loyer annuel hors charges, et loyer de marché au m² **selon l'expert**
 (sans lui, la capitalisation n'est pas calculée). Si le bien est libre, demandez à l'expert
@@ -228,6 +249,9 @@ coefficient du barème est forcé hors plage sans justification : relayez le mes
 
 ### 4. Choisir les comparables
 Le script choisit lui-même les ventes de comparaison ; vous présentez sa sélection à l'expert.
+Pour un logement (moteur de l'application), la liste est dans `sortie/resultat.json`,
+`moteur_application.ventes` : les 100 ventes gardées, les 12 retenues, leur score et leur
+quartier ; l'identifiant d'une vente est sa `cle`. Le reste de l'étape vaut à l'identique.
 Depuis `scripts/` : `python -c "import json; from immo_commun import selection as S; print(S.presenter(json.load(open('../sortie/comparables.json'))))"`
 affiche les ventes retenues, leur score et la raison du choix. Montrez-les, avec le nombre de
 ventes du secteur et les élargissements éventuels.
