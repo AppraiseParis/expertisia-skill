@@ -4,10 +4,10 @@
   <div class="expert">
     {% if expert.logo %}<img src="{{ expert.logo }}" alt="" style="max-height:70px; max-width:220px; margin-bottom:8pt;"><br>{% endif %}
     <strong>{% if expert.cabinet %}{{ expert.cabinet }}</strong><br>{{ expert.nom }}{% else %}{{ expert.nom }}</strong>{% endif %}<br>
-    Expert en évaluation immobilière<br>
+    {{ expert.qualite }}<br>
     {% if expert.qualifications %}{{ expert.qualifications }}<br>{% endif %}
     {% if expert.adresse %}{{ expert.adresse }}<br>{% endif %}
-    {% if expert.cabinet %}{{ expert.mentions }}{% endif %}
+    {% if expert.profil %}{{ expert.mentions }}{% endif %}
   </div>
   <h1>{{ s.titre }}<br>d'un {{ s.type_bien }}<br>sis {{ s.adresse }}</h1>
   <div>

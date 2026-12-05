@@ -702,6 +702,22 @@ class TestFormatAppli(unittest.TestCase):
         cles, romains = AF.numeroter({"cover", "mission", "bases_valeur", "identification", "conclusion", "footer"}, "avis")
         self.assertEqual(romains["conclusion"], "IV) ")
 
+    def test_bloc_expert_repris_du_profil(self):
+        """Page de garde : avec un profil, ses données (comme state.profilCabinet dans l'appli) ; sans
+        profil, le repère à compléter et rien d'autre."""
+        from immo_commun import rapport_app as RA
+        m = {"nom": "Cabinet X", "adresse": "1 rue A, 75001 Paris", "siret": "123", "email": "a@x.fr", "telephone": "01",
+             "qualification": "Agrément Y", "assurance": {"compagnie": "Assureur Z", "numero_police": "42"},
+             "signataire": {"nom": "Jeanne Martin", "titre": "Expert près la cour d'appel"}}
+        e = RA.bloc_expert(m)
+        self.assertEqual((e["cabinet"], e["nom"], e["qualite"], e["adresse"]),
+                         ("Cabinet X", "Jeanne Martin", "Expert près la cour d'appel", "1 rue A, 75001 Paris"))
+        self.assertEqual(e["qualifications"], "Assurance RC professionnelle : Assureur Z, contrat n° 42 · Agrément Y")
+        self.assertEqual(e["mentions"], "SIRET 123 · 01 · a@x.fr")
+        vide = RA.bloc_expert({})
+        self.assertTrue(vide["nom"].startswith("[Nom de l'expert"))
+        self.assertEqual((vide["qualifications"], vide["adresse"], vide["mentions"]), ("", "", ""))
+
     def test_gabarit_avis_se_rend(self):
         from immo_commun import rapport_app as RA
         app = {"gabarit": "expertisia", "titre_document": "t", "sections": [

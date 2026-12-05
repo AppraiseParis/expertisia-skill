@@ -53,14 +53,37 @@ def charte(marque):
             "taille_pt": marque.get("taille_pt"), "css": css}
 
 
+def _txt(v):
+    return str(v).strip() if v not in (None, "") else ""
+
+
 def bloc_expert(marque):
-    """Bloc expert de la page de garde (_coverCharte de l'appli) : la marque tient lieu de « Paramètres ›
-    Votre cabinet ». Sans profil, l'appli imprime un repère à compléter ; le skill fait de même."""
+    """Bloc expert de la page de garde (_coverCharte de l'appli). La marque tient lieu du profil du
+    cabinet (Paramètres › Votre cabinet, state.profilCabinet) et se lit comme lui :
+    cabinet = raison sociale ; nom de l'expert ; qualité ; qualifications = assurance RC professionnelle
+    puis agrément ou certification, séparés par « · » ; adresse ; mentions (à défaut : SIRET, téléphone,
+    e-mail). Sans nom d'expert, l'appli imprime un repère à compléter ; le skill fait de même."""
     sig = marque.get("signataire") or {}
-    nom = sig.get("nom") or "[Nom de l'expert — profil de marque, signataire]"
-    return {"logo": data_uri(marque.get("logo")), "cabinet": marque.get("nom"), "nom": nom, "signataire": sig.get("nom"),
-            "qualifications": sig.get("titre"), "adresse": marque.get("adresse"),
-            "mentions": marque.get("mentions") or marque.get("email") or "", "marque": marque.get("nom")}
+    a = marque.get("assurance") or {}
+    if isinstance(a, dict):
+        rc = ", ".join(x for x in (_txt(a.get("compagnie")), f"contrat n° {a['numero_police']}" if a.get("numero_police") else "",
+                                    _txt(a.get("garantie"))) if x)
+        rc = f"Assurance RC professionnelle : {rc}" if rc else ""
+    else:
+        rc = _txt(a)
+    agrement = " · ".join(x for x in (_txt(marque.get("qualification")), _txt(marque.get("numero_rsac"))) if x)
+    qualifs = " · ".join(x for x in (rc, agrement) if x)
+    mentions = _txt(marque.get("mentions_legales") or marque.get("mentions"))
+    if not mentions:
+        mentions = " · ".join(x for x in (f"SIRET {marque['siret']}" if marque.get("siret") else "", _txt(marque.get("telephone")),
+                                          _txt(marque.get("email")), _txt(marque.get("site"))) if x)
+    nom = _txt(sig.get("nom"))
+    profil = bool(nom)
+    return {"logo": data_uri(marque.get("logo")), "cabinet": _txt(marque.get("nom")) or None,
+            "nom": nom or "[Nom de l'expert — profil de marque, signataire]", "signataire": nom or None,
+            "qualite": (_txt(sig.get("titre")) if profil else "") or "Expert en évaluation immobilière",
+            "qualifications": qualifs if profil else "", "adresse": _txt(marque.get("adresse")) if profil else "",
+            "mentions": mentions if profil else "", "profil": profil, "marque": _txt(marque.get("nom")) or None}
 
 
 def document(app, marque):
