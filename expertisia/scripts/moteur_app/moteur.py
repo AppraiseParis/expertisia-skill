@@ -12,8 +12,9 @@ JavaScript dont elle vient, et suit son ordre d'opérations (l'arithmétique flo
   comparables  ventes déjà sélectionnées (`_selected`), voir selection.py
   compMeta     total avant plafond, rayon retenu, quartier IRIS du bien, taux annuel du secteur
 
-Hors périmètre de ce port : murs de commerce, bureaux, hôtel, exploitation, terrain, immeuble,
-bien d'exception, rural, récupération foncière. Ils ont leurs moteurs dans `moteurs/`.
+Murs de commerce, bureaux, hôtel, exploitation, terrain, immeuble, bien d'exception, rural et
+récupération foncière passent par `autres_biens.py`, appelé en tête de calculer_expertise comme dans
+l'application.
 """
 import math
 
