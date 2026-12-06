@@ -84,6 +84,76 @@ class Oberkampf(unittest.TestCase):
         self.assertEqual(g["valeurFinale"], d["attendu"]["valeur_finale"])            # 595 233
 
 
+class TendanceSecteur(unittest.TestCase):
+    """Règles de la tendance du secteur reprises de l'application 2.26.1 (06/12/2026)."""
+
+    def test_borne_du_moteur(self):
+        """JS : test « tendance du secteur bornée à ±5 %/an » de tests/moteur.test.mjs."""
+        d = _charger("oberkampf.json")
+        now = date_parse(d["horloge"])
+
+        def cas(t):
+            e = _copie(d["entree"])
+            e["compMeta"]["tauxAnnuelSecteur"] = t
+            return calculer_expertise(e, now)["valeurRetenue"]
+        self.assertEqual(cas(0.092), cas(0.05))
+        self.assertGreater(cas(0.05), cas(0.03))
+        self.assertEqual(cas(-0.2), cas(-0.05))
+
+    def test_borne_de_la_tendance_retenue(self):
+        self.assertEqual(S.borne_tendance(0.092), 0.05)
+        self.assertEqual(S.borne_tendance(-0.2), -0.05)
+        self.assertEqual(S.borne_tendance(0.014), 0.014)
+        self.assertEqual(S.borne_tendance(None), 0)
+
+    def _api(self, pages, echecs=()):
+        """Faux observatoire : `pages[(perimetre, annee)]` = liste de pages de ventes."""
+        import io
+        import urllib.parse as up
+
+        def urlopen(req, timeout=None):
+            q = up.parse_qs(up.urlparse(req.full_url).query)
+            cle = ("bbox" if "in_bbox" in q else "arr", int(q["anneemut"][0]))
+            n = int(q.get("page", ["1"])[0])
+            if (cle, n) in echecs:
+                raise OSError("muet")
+            pp = pages.get(cle) or [[]]
+            nxt = None
+            if n < len(pp):
+                nxt = req.full_url.replace("https://", "http://").split("&page=")[0] + f"&page={n + 1}"
+            corps = json.dumps({"results": pp[n - 1], "next": nxt}).encode()
+            r = io.BytesIO(corps)
+            r.__enter__ = lambda *a: r
+            r.__exit__ = lambda *a: False
+            return r
+        return urlopen
+
+    def _ventes(self, mois, n, prix):
+        return [{"datemut": f"{mois}-15", "sbati": "50", "valeurfonc": str(prix * 50)} for _ in range(n)]
+
+    def _serie(self, pages, echecs=()):
+        from unittest import mock
+        with mock.patch.object(S.urllib.request, "urlopen", self._api(pages, echecs)), \
+                mock.patch.object(S.time, "sleep", lambda s: None):
+            return S._tendance_cerema(48.86, 2.37, "75111", "appartement", date_parse("2026-12-06T12:00:00Z"))
+
+    def test_toutes_les_pages_et_fenetre_depuis_la_derniere_vente(self):
+        pages = {("bbox", 2025): [self._ventes("2025-02", 20, 10000), self._ventes("2025-05", 20, 10200)],
+                 ("bbox", 2024): [self._ventes("2024-05", 20, 9900)],
+                 ("bbox", 2023): [self._ventes("2023-04", 20, 9000)]}
+        t = self._serie(pages)["quartier"]
+        # deuxième page lue (2025-T2) ; 2023-T2 hors des 24 mois comptés depuis le 15/05/2025
+        self.assertEqual([q["trimestre"] for q in t], ["2024-T2", "2025-T1", "2025-T2"])
+
+    def test_trimestre_maigre_et_annee_incomplete_ecartes(self):
+        pages = {("bbox", 2025): [self._ventes("2025-02", 20, 10000), self._ventes("2025-05", 14, 15000)],
+                 ("bbox", 2024): [self._ventes("2024-05", 20, 9900), self._ventes("2024-08", 20, 9950)]}
+        t = self._serie(pages)["quartier"]
+        self.assertEqual([q["trimestre"] for q in t], ["2024-T2", "2024-T3", "2025-T1"])   # 14 ventes : écarté
+        t = self._serie(pages, echecs={(("bbox", 2024), 2)})["quartier"]
+        self.assertIsNone(t)                       # 2024 incomplète écartée : un seul trimestre reste
+
+
 class PontDossier(unittest.TestCase):
     """Le dossier d'exemple du skill, passé par le pont, remplit le formulaire comme l'expert l'a fait
     dans l'application : avec l'état et les ventes figés, la valeur finale est la même, à l'euro."""

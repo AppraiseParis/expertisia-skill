@@ -486,7 +486,7 @@ def calculer_expertise(entree, maintenant_ms=None):
         taux_idx = 0
         tm_ = parse_float(meta.get("tauxAnnuelSecteur")) if meta else NAN
         if est_fini(tm_):
-            taux_idx = tm_
+            taux_idx = max(-0.05, min(0.05, tm_))   # JS 2.26.1 : borne ±5 %/an sur compMeta.tauxAnnuelSecteur
         d_val = date_parse(sel("expDateValeur")) if sel("expDateValeur") else NAN
         date_val = d_val if est_fini(d_val) else ctx.now
         prix_m2s = []

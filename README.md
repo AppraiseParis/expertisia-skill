@@ -90,7 +90,7 @@ Sur un même dossier, l'écart qui reste entre l'application et le skill vient s
 - la tendance du secteur, les loyers d'annonce, le zonage, les risques et les nuisances sont lus le jour du calcul ;
 - l'emplacement chiffré (équipements, desserte) vient d'un service privé de l'application : le skill laisse les curseurs « transport » et « commerces » à leur valeur par défaut, sauf saisie dans le dossier.
 
-Le dossier d'exemple, recalculé le 5 décembre 2026 sur les ventes en ligne, donne 581 477 € ; l'application avait trouvé 595 233 € le 4 décembre sur ses propres ventes. Avec ses ventes à elle, le skill trouve aussi 595 233 €. L'écart de 2,3 % tient aux données : les ventes de geo-dvf ne sont pas celles de la copie DVF de l'application, et la tendance du secteur est relue le jour du calcul.
+Le dossier d'exemple, recalculé le 6 décembre 2026 sur les ventes en ligne, donne 552 981 €. L'application avait trouvé 595 233 € le 4 décembre sur ses propres ventes, avant sa version 2.26.1 ; avec ses ventes et son état de ce jour-là, le skill retrouve 595 233 € à l'euro. L'écart tient aux données : les ventes de geo-dvf ne sont pas celles de la copie DVF de l'application, et la tendance du secteur est relue le jour du calcul.
 
 Deux comportements de l'application sont reproduits tels quels, parce qu'ils changent la valeur :
 
@@ -108,7 +108,7 @@ Deux comportements de l'application sont reproduits tels quels, parce qu'ils cha
 | Décotes | valeurs saisies par l'expert, justification obligatoire, plafond par famille | curseurs pré-remplis d'après la description (bruit, luminosité, exposition, vis-à-vis, environnement…), réglables ; non-cumul sur les valeurs ; commercialité bornée à −45 % et +30 % |
 | Coefficients | barème YAML appliqué à la médiane (état, étage, vue, vis-à-vis, côté, DPE) | étage, DPE et localisation dans la comparaison ; le reste passe par la grille |
 | Ventes | 10 à 15 ventes notées, 500 m, 24 mois, surface à ± 15 %, cinq ans interrogés | 1 km, deux ans, surface de 55 à 145 %, filtre de l'écran, puis les 12 plus pertinentes, le quartier IRIS avant la distance |
-| Indexation | tendance mesurée sur les ventes du secteur | médianes trimestrielles de l'observatoire DVF, sinon indice Notaires-INSEE du département |
+| Indexation | tendance mesurée sur les ventes du secteur | médianes trimestrielles de l'observatoire DVF (toutes les ventes publiées, 24 mois comptés depuis la dernière, trimestres de moins de 15 ventes écartés), sinon indice Notaires-INSEE du département ; bornée à ± 5 % par an |
 | Finalité fiscale | seules les ventes antérieures à la date de valeur | pas de filtre propre à la finalité |
 | Valeur et fourchette | arrondies au millier | à l'euro, fourchette à ± 8 % (± 15 % pour un bien atypique) |
 | Annexes | coefficients et forfaits du barème YAML | surface utile pondérée de la Charte (balcon × 0,2…), cave et parking au forfait de zone |

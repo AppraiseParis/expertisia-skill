@@ -16,11 +16,13 @@ interroge en ligne le même fichier publié (DVF géolocalisées, data.gouv.fr).
 import datetime as dt
 import json
 import math
+import re
 import statistics
 import sys
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 from .js import arrondi, date_locale, date_parse, parse_float, parse_int, vrai
 
@@ -356,6 +358,17 @@ def plafonner(arr, surface, is_appart, iris, maintenant_ms):
     return out, {"total": total, "irisSujet": iris["sujet"]["nom"] if iris and iris.get("sujet") else None}
 
 
+PAGES_MAX = 10            # JS : fetchAnnee, PAGES_MAX
+TRIMESTRE_NB_MIN = 15    # JS : calcTrimestres, NB_MIN
+TENDANCE_MAX_AN = 0.05   # JS : TENDANCE_MAX_AN (2.26.1, était ±15 %)
+
+
+def borne_tendance(r):
+    """JS : _apBorneTendance — tendance annuelle bornée à ±5 %/an."""
+    r = parse_float(r)
+    return max(-TENDANCE_MAX_AN, min(TENDANCE_MAX_AN, r)) if math.isfinite(r) else 0
+
+
 def _tendance_cerema(lat, lon, insee, type_bien, maintenant_ms, timeout=25):
     """JS : fetchTendance24mois — médianes trimestrielles (API DVF du Cerema). Rien si l'API ne répond pas."""
     codtype = "111" if type_bien == "maison" else "121"
@@ -364,35 +377,56 @@ def _tendance_cerema(lat, lon, insee, type_bien, maintenant_ms, timeout=25):
     code_arr = insee if str(insee or "").startswith(("751", "6938", "132")) else None
     code_ville = None if code_arr else insee
 
+    def page(url):
+        # Une page qui ne répond pas rend l'année incomplète : on réessaie, pour qu'un même dossier
+        # rende la même valeur (l'application, elle, écarte l'année dès le premier échec).
+        for essai in range(4):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "expertisia-skill"}),
+                                            timeout=timeout) as r:
+                    j = json.loads(r.read().decode("utf-8"))
+                return j if isinstance(j, dict) and isinstance(j.get("results"), list) else None
+            except Exception:
+                time.sleep(1.5 * (essai + 1))
+        return None
+
+    def annee(params, y):
+        """JS : fetchAnnee (2.26.1) — TOUTES les pages de l'année, 10 au plus ; année incomplète écartée."""
+        url = (f"https://apidf-preprod.cerema.fr/dvf_opendata/mutations/?{params}&anneemut={y}"
+               f"&codtypbien={codtype}&libnatmut=Vente&page_size=500")
+        out = []
+        for _ in range(PAGES_MAX):
+            if not url:
+                break
+            j = page(url)
+            if j is None:
+                print(f"[tendance] observatoire DVF muet pour {params} {y} : année écartée", file=sys.stderr)
+                return None
+            out += j["results"]
+            url = re.sub(r"^http://", "https://", str(j["next"])) if j.get("next") else None
+        return None if url else out          # encore des pages au-delà du plafond → année incomplète
+
     def mutations(params):
-        tout = []
-        for y in annees:
-            url = (f"https://apidf-preprod.cerema.fr/dvf_opendata/mutations/?{params}&anneemut={y}"
-                   f"&codtypbien={codtype}&libnatmut=Vente&page_size=500")
-            # Une année qui ne répond pas sort de la série et change la tendance : l'application
-            # l'accepte dans le navigateur ; ici on réessaie, pour qu'un même dossier rende la même valeur.
-            for essai in range(4):
-                try:
-                    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "expertisia-skill"}),
-                                                timeout=timeout) as r:
-                        tout += json.loads(r.read().decode("utf-8")).get("results") or []
-                    break
-                except Exception:
-                    if essai == 3:
-                        print(f"[tendance] observatoire DVF muet pour {params} {y}", file=sys.stderr)
-                    time.sleep(1.5 * (essai + 1))
-        return tout
+        with ThreadPoolExecutor(len(annees)) as ex:
+            par_an = list(ex.map(lambda y: annee(params, y), annees))
+        return [m for a in par_an if a for m in a]
     d = 0.0098
     bbox = f"{lon - d:.4f},{lat - d:.4f},{lon + d:.4f},{lat + d:.4f}"
-    loc = date_locale(maintenant_ms)   # JS : dateLimit.setMonth(getMonth() - 24), heure de Paris
-    try:
-        limite = loc.replace(year=loc.year - 2)
-    except ValueError:                 # 29 février → 1er mars, comme Date
-        limite = loc.replace(year=loc.year - 2, month=3, day=1)
-
     def trimestres(muts):
         if not muts:
             return None
+        # JS 2.26.1 : fenêtre de 24 mois comptée depuis la DERNIÈRE vente publiée (DVF paraît avec
+        # 6 à 12 mois de retard), et non depuis aujourd'hui.
+        t_max = 0
+        for m in muts:
+            t_ = date_parse(str(m.get("datemut") or ""))
+            if math.isfinite(t_) and t_ > t_max:
+                t_max = t_
+        loc = date_locale(t_max or maintenant_ms)   # JS : dateLimit.setMonth(getMonth() - 24), heure de Paris
+        try:
+            limite = loc.replace(year=loc.year - 2)
+        except ValueError:                 # 29 février → 1er mars, comme Date
+            limite = loc.replace(year=loc.year - 2, month=3, day=1)
         g = {}
         for m in muts:
             try:
@@ -402,7 +436,9 @@ def _tendance_cerema(lat, lon, insee, type_bien, maintenant_ms, timeout=25):
             s, v = _f(m.get("sbati")) or 0, _f(m.get("valeurfonc")) or 0
             if dd >= limite and s > 10 and v > 5000:
                 g.setdefault(f"{dd.year}-T{(dd.month - 1) // 3 + 1}", []).append(v / s)
-        res = [{"trimestre": q, "mediane": arrondi(statistics.median(v))} for q, v in sorted(g.items())]
+        # JS 2.26.1 : un trimestre de moins de NB_MIN ventes est écarté (sa médiane est du bruit)
+        res = [{"trimestre": q, "mediane": arrondi(statistics.median(v)), "nb": len(v)}
+               for q, v in sorted(g.items()) if len(v) >= TRIMESTRE_NB_MIN]
         return res if len(res) >= 2 else None
     return {"quartier": trimestres(mutations(f"in_bbox={bbox}")),
             "arrondissement": trimestres(mutations(f"code_insee={code_arr}")) if code_arr else None,
@@ -445,4 +481,4 @@ def tendance_secteur(lat, lon, insee, type_bien, maintenant_ms, en_ligne=True):
             rate, source = NOTAIRES_EVO1AN["FR"], "indice Notaires-INSEE (national)"
     if not math.isfinite(rate):
         rate = 0
-    return max(-0.15, min(0.15, rate)), source
+    return borne_tendance(rate), source
