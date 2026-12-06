@@ -207,3 +207,52 @@ class ChoixDesVentes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _ecarts(a, b, chemin=""):
+    """Différences entre deux résultats. Les nombres non arrondis (valeur avant arrondi d'une méthode)
+    peuvent différer d'un bit : `Math.pow` du navigateur et `pow` de la bibliothèque C ne rendent pas
+    toujours le même dernier chiffre binaire (1,045⁻¹⁰). Tolérance relative 1e-12, sans effet sur l'euro ;
+    tout le reste, montants arrondis et libellés compris, est comparé à l'identique."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        out = [f"{chemin}.{k} absent d'un côté" for k in set(a) ^ set(b)]
+        for k in set(a) & set(b):
+            out += _ecarts(a[k], b[k], f"{chemin}.{k}")
+        return out
+    if isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            return [f"{chemin} : {len(a)} éléments contre {len(b)}"]
+        return [e for i, (x, y) in enumerate(zip(a, b)) for e in _ecarts(x, y, f"{chemin}[{i}]")]
+    if isinstance(a, bool) or isinstance(b, bool):
+        return [] if a is b else [f"{chemin} : {a!r} ≠ {b!r}"]
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return [] if a == b or abs(a - b) <= 1e-12 * max(abs(a), abs(b)) else [f"{chemin} : {a!r} ≠ {b!r}"]
+    return [] if a == b else [f"{chemin} : {a!r} ≠ {b!r}"]
+
+
+class AutresBiens(unittest.TestCase):
+    """Murs de commerce, entrepôts, bureaux, hôtel, établissement d'exploitation, terrain à bâtir,
+    immeuble de rapport, bien d'exception, bien rural, récupération foncière, actualisation des flux,
+    bail à construction, droit au bail et indemnité d'éviction : 100 cas, ceux des tests de l'application
+    (`tests/commerce.test.mjs`, `tests/moteur.test.mjs`) et des variantes, rejoués sur le moteur JavaScript
+    de l'application (`functions/api/expertise.js`, main 2.26.1). Le résultat entier est comparé."""
+
+    def test_parite_objet_entier(self):
+        banc = _charger("autres_biens.json")
+        self.assertEqual(len(banc["cas"]), 100)
+        for c in banc["cas"]:
+            with self.subTest(c["nom"]):
+                r = json.loads(json.dumps(calculer_expertise(c["entree"], 0)))
+                self.assertEqual(_ecarts(r, c["resultat"]), [])
+
+    def test_valeurs_des_tests_de_l_application(self):
+        """Quelques valeurs recalculées à la main dans les tests de l'application."""
+        banc = {c["nom"]: c for c in _charger("autres_biens.json")["cas"]}
+        v = lambda nom: calculer_expertise(banc[nom]["entree"], 0)
+        self.assertEqual(v("commerce base")["commerce"]["valeurLocative"], 27000)
+        self.assertEqual(v("terrain 1200")["valeurRetenue"], 234000)
+        self.assertEqual(v("récupération foncière")["valeurRetenue"], 600 * 450 - 60000)
+        self.assertEqual(v("commerce sans VL")["error"], "commerce_vl")
+        self.assertEqual(v("bureaux DCF principal")["methodes"][0]["nom"], "Actualisation des flux")
+        self.assertEqual(v("bureaux bail à construction")["methodes"][0]["nom"],
+                         "Actualisation des revenus (bail à construction)")

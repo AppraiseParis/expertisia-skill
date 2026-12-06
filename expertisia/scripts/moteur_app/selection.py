@@ -24,7 +24,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from .js import arrondi, date_locale, date_parse, parse_float, parse_int, vrai
+from .js import arrondi, date_locale, date_parse, parse_float, parse_int, to_fixed, vrai
 
 # JS (functions/api/dvf-comparables.js)
 EPOCH = dt.date(2021, 1, 1)
@@ -482,3 +482,287 @@ def tendance_secteur(lat, lon, insee, type_bien, maintenant_ms, en_ligne=True):
     if not math.isfinite(rate):
         rate = 0
     return borne_tendance(rate), source
+
+
+# ── Ventes hors de la base interne : API DVF du Cerema ───────────────────────
+# L'application lit ses ventes dans sa base interne (Paris intra-muros) ; ailleurs, ou si la base
+# rend moins de trois ventes, elle interroge l'API DVF du Cerema avec une cascade de rayons et
+# d'années (`fetchDvfComparables`). Même cascade ici, même source en ligne.
+
+CEREMA = "https://apidf-preprod.cerema.fr/dvf_opendata"
+PARIS_BASE = (48.80, 48.92, 2.20, 2.48)   # JS : dvf-comparables.js, périmètre de la base interne
+
+
+def dans_base_interne(lat, lon):
+    return PARIS_BASE[0] <= lat <= PARIS_BASE[1] and PARIS_BASE[2] <= lon <= PARIS_BASE[3]
+
+
+def _cerema_json(url, timeout=25):
+    """JS : fetchCerema — une réponse, ou None. Trois essais : un même dossier doit rendre la même valeur."""
+    for essai in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "expertisia-skill"}),
+                                        timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except Exception:
+            time.sleep(1.5 * (essai + 1))
+    return None
+
+
+def _centroide(geom):
+    """JS : geomCentroid — moyenne des points du premier anneau ([lon, lat])."""
+    if not geom or not geom.get("coordinates"):
+        return None
+    ring = None
+    if geom.get("type") == "MultiPolygon":
+        ring = geom["coordinates"][0] and geom["coordinates"][0][0]
+    elif geom.get("type") == "Polygon":
+        ring = geom["coordinates"][0]
+    elif geom.get("type") == "Point":
+        return geom["coordinates"]
+    if not isinstance(ring, list) or not ring:
+        return None
+    pts = [p for p in ring if isinstance(p, list) and len(p) >= 2]
+    return [sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)] if pts else None
+
+
+def _haversine_m(lat1, lon1, lat2, lon2):
+    """JS : haversineMeters."""
+    to_r = lambda d: d * math.pi / 180
+    d_lat, d_lon = to_r(lat2 - lat1), to_r(lon2 - lon1)
+    a = math.sin(d_lat / 2) ** 2 + math.cos(to_r(lat1)) * math.cos(to_r(lat2)) * math.sin(d_lon / 2) ** 2
+    return 6371000 * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def geomutations_cerema(loc, annee, codtype, s_min, s_max):
+    """Une année de l'API `geomutations` (première page de 500, comme l'application)."""
+    j = _cerema_json(f"{CEREMA}/geomutations/?{loc}&anneemut={annee}&codtypbien={codtype}&libnatmut=Vente"
+                     f"&sbati_min={s_min}&sbati_max={s_max}&page_size=500")
+    if not j:
+        print(f"[DVF] {loc} {annee} : pas de réponse", file=sys.stderr)
+        return []
+    out = []
+    for f in j.get("features") or j.get("results") or []:
+        props = f.get("properties") or f
+        cen = _centroide(f.get("geometry"))
+        out.append({**props, "_lon": cen[0] if cen else None, "_lat": cen[1] if cen else None})
+    return out
+
+
+def geomutations_lignes(lignes_dvf):
+    """Hors ligne : les mêmes mutations recomposées depuis des lignes DVF géolocalisées fournies
+    (une ligne par local) ; le point de l'adresse tient lieu de centroïde de la parcelle."""
+    muts = {}
+    for r in lignes_dvf:
+        muts.setdefault(r.get("id_mutation"), []).append(r)
+    out = []
+    for idm, rs in muts.items():
+        r0 = rs[0]
+        locs = [x for x in rs if x.get("type_local")]
+        hab = [x for x in locs if x.get("type_local") in HAB]
+        if len(hab) != 1 or any(x.get("type_local") not in OK_TYPES for x in locs):
+            continue
+        codtype = "111" if hab[0]["type_local"] == "Maison" else "121"
+        nat = str(r0.get("nature_mutation") or "")
+        dm = str(r0.get("date_mutation") or "")[:10]
+        out.append({"idmutation": idm, "datemut": dm, "anneemut": dm[:4], "valeurfonc": r0.get("valeur_fonciere"),
+                    "sbati": sum((_f(x.get("surface_reelle_bati")) or 0) for x in hab), "codtypbien": codtype,
+                    "libnatmut": "Vente" if nat == "Vente" else nat, "vefa": nat.startswith("Vente en l'état futur"),
+                    "nblocmut": len(locs), "nbparmut": len({x.get("id_parcelle") for x in rs}),
+                    "nbcomm": len({x.get("code_commune") for x in rs}), "l_codinsee": [r0.get("code_commune")],
+                    "l_adresse": r0.get("adresse_nom_voie"), "nombre_pieces_principales": hab[0].get("nombre_pieces_principales"),
+                    "_lat": _f(r0.get("latitude")), "_lon": _f(r0.get("longitude"))})
+    return out
+
+
+def _filtre_lignes(muts):
+    """Interrogation de l'API rejouée sur des mutations fournies (hors ligne)."""
+    def lire(loc, annee, codtype, s_min, s_max):
+        k, v = loc.split("=", 1)
+        if k == "code_insee":
+            ok = lambda m: v in (m.get("l_codinsee") or [])
+        else:
+            x0, y0, x1, y1 = (float(t) for t in v.split(","))
+            ok = lambda m: m["_lat"] is not None and m["_lon"] is not None and x0 <= m["_lon"] <= x1 and y0 <= m["_lat"] <= y1
+        return [dict(m) for m in muts if str(m["anneemut"]) == str(annee) and m["codtypbien"] == codtype
+                and m["libnatmut"] == "Vente" and s_min <= (m["sbati"] or 0) <= s_max and ok(m)]
+    return lire
+
+
+def _parse_int_ok(v):
+    x = parse_int(v)
+    return x if math.isfinite(x) else None
+
+
+def ventes_cerema(lat, lon, insee, type_bien, surface, maintenant_ms, lire=None):
+    """JS : fetchDvfComparables (rayon « auto », profondeur « auto »). `lire(loc, annee, codtype, smin, smax)`
+    rend les mutations d'une interrogation : l'API du Cerema en ligne, des lignes fournies hors ligne."""
+    from functools import cmp_to_key
+    lire = lire or geomutations_cerema
+    codtype = "111" if type_bien == "maison" else "121"
+    annee = date_locale(maintenant_ms).year
+    annees = [annee, annee - 1]
+    bornes = [arrondi(surface * 0.55), arrondi(surface * 1.45)]
+
+    def a_rayon(rayon):
+        if rayon == "commune" or not lat or not lon:
+            loc = f"code_insee={insee}"
+        else:
+            d = {1: 0.009, 2: 0.018, 5: 0.045}.get(rayon, 0.009)
+            loc = (f"in_bbox={to_fixed(lon - d, 4)},{to_fixed(lat - d, 4)},{to_fixed(lon + d, 4)},{to_fixed(lat + d, 4)}")
+        with ThreadPoolExecutor(len(annees)) as ex:
+            par_an = list(ex.map(lambda y: lire(loc, y, codtype, bornes[0], bornes[1]), annees))
+        return [m for a in par_an for m in a]
+
+    def traiter(bruts):
+        res = [r for r in bruts if (parse_float(r.get("valeurfonc")) or 0) > 10000]
+        vus, garde = set(), []
+        for r in res:   # dédoublonnage par identifiant de mutation
+            k = r.get("idmutation") or r.get("idmutinvar")
+            if k:
+                if k in vus:
+                    continue
+                vus.add(k)
+            garde.append(r)
+        res = []
+        for r in garde:   # hors VEFA, hors ventes de plusieurs lots, parcelles ou communes
+            if r.get("vefa") in (True, "true", 1):
+                continue
+            nloc, npar, ncom = (_parse_int_ok(r.get(k)) for k in ("nblocmut", "nbparmut", "nbcomm"))
+            if (nloc is not None and nloc >= 3) or (npar is not None and npar > 1) or (ncom is not None and ncom > 1):
+                continue
+            res.append(r)
+        for r in res:
+            c_lat, c_lon = parse_float(r.get("_lat")), parse_float(r.get("_lon"))
+            r["_distanceM"] = (arrondi(_haversine_m(lat, lon, c_lat, c_lon))
+                               if lat and lon and vrai(c_lat) and vrai(c_lon) else None)
+        res.sort(key=lambda r: -date_parse(str(r.get("datemut"))))
+
+        def cmp(a, b):
+            sd = abs(parse_float(a.get("sbati")) - surface) - abs(parse_float(b.get("sbati")) - surface)
+            if abs(sd) > 5:
+                return sd
+            dd = (a.get("_distanceM") or 99999) - (b.get("_distanceM") or 99999)
+            if dd:
+                return dd
+            ka = str(a.get("idmutation") or a.get("idmutinvar") or a.get("_key") or "")
+            kb = str(b.get("idmutation") or b.get("idmutinvar") or b.get("_key") or "")
+            return (ka > kb) - (ka < kb)
+        res.sort(key=cmp_to_key(cmp))
+        return res[:25]
+
+    def cascade():
+        r1, r2 = a_rayon(1), a_rayon(2)
+        p1 = traiter(r1)
+        if len(p1) >= 3 or (len(r1) >= 12 and len(p1) >= 2):
+            return p1, 1
+        p2 = traiter(r2)
+        if len(p2) >= 3:
+            return p2, 2
+        p5 = traiter(a_rayon(5))
+        if len(p5) >= 3:
+            return p5, 5
+        pc = traiter(a_rayon("commune"))
+        tous = sorted([(1, p1), (2, p2), (5, p5), ("commune", pc)], key=lambda x: -len(x[1]))
+        return tous[0][1], tous[0][0]
+
+    best, rayon = cascade()
+    if len(best) < 5 and (annee - 2) not in annees:   # repli : on ajoute l'année n − 2
+        annees = [annee, annee - 1, annee - 2]
+        fb, fr = cascade()
+        if len(fb) > len(best):
+            best, rayon = fb, fr
+    elargi = False
+    if len(best) < 6:   # dernier recours : bande de surface élargie, sur trois ans
+        bornes[:] = [arrondi(surface * 0.5), arrondi(surface * 1.6)]
+        if (annee - 2) not in annees:
+            annees = [annee, annee - 1, annee - 2]
+        wb, wr = cascade()
+        serre = rayon == 1 and len(best) >= 3
+        def inf_egal(a, b):   # JS : `a <= b`, « commune » face à un nombre donne faux
+            if isinstance(a, str) or isinstance(b, str):
+                return isinstance(a, str) and isinstance(b, str) and a <= b
+            return a <= b
+        if len(wb) > len(best) and (not serre or inf_egal(wr, rayon)):
+            best, rayon, elargi = wb, wr, True
+    return best, {"rayon": rayon, "elargi": elargi, "source": "API DVF du Cerema"}
+
+
+# ── Ventes de terrains à bâtir (JS : collecterTerrainsDVF) ───────────────────
+def _terrains_cerema(loc, annee):
+    j = _cerema_json(f"{CEREMA}/mutations/?{loc}&anneemut={annee}&codtypbien=21&libnatmut=Vente&page_size=500")
+    return (j or {}).get("results") or []
+
+
+def terrains_dvf(insee, lat, lon, terrain, maintenant_ms, lire=None):
+    """Médiane des ventes de terrains à bâtir du secteur, comme l'application (st.terrainsDvf)."""
+    if not (terrain > 0) or not insee:
+        return None
+    lire = lire or _terrains_cerema
+    an = date_locale(maintenant_ms).year
+    annees = [an - 1, an - 2, an - 3]
+
+    def lire_tout(loc):
+        with ThreadPoolExecutor(3) as ex:
+            return [m for a in ex.map(lambda y: lire(loc, y), annees) for m in a]
+
+    def nettoyer(rs):
+        vus, out = set(), []
+        for x in rs:
+            v, t = parse_float(x.get("valeurfonc")), parse_float(x.get("sterr"))
+            i = x.get("idmutation")
+            if i and i in vus:
+                continue
+            vus.add(i)
+            if v > 1000 and 100 <= t <= 10000 and 5 <= v / t <= 5000:
+                out.append({"id": i, "v": v, "t": t, "d": x.get("datemut")})
+        return out
+    perimetre, ventes = "commune", nettoyer(lire_tout(f"code_insee={insee}"))
+    if len(ventes) < 5 and lat and lon:
+        d = 0.045
+        perimetre = "environ 5 km"
+        ventes = nettoyer(lire_tout(f"in_bbox={to_fixed(lon - d, 4)},{to_fixed(lat - d, 4)},{to_fixed(lon + d, 4)},{to_fixed(lat + d, 4)}"))
+    ts = sorted(x["t"] for x in ventes)
+    typique = arrondi(ts[len(ts) >> 1]) if ts else None
+    proches = [x for x in ventes if terrain / 2 <= x["t"] <= terrain * 2]
+    if len(proches) >= 5:
+        ventes, perimetre = proches, perimetre + ", parcelles de taille voisine"
+    pm2 = sorted(x["v"] / x["t"] for x in ventes)
+    q = lambda p: pm2[min(len(pm2) - 1, math.floor(p * (len(pm2) - 1)))]
+    iq = ([q(0.25) - 1.5 * (q(0.75) - q(0.25)), q(0.75) + 1.5 * (q(0.75) - q(0.25))] if len(pm2) >= 8
+          else [-math.inf, math.inf])
+    gardes = [v for v in pm2 if iq[0] <= v <= iq[1]]
+    sig = f"{insee}|{arrondi(math.log2(terrain) * 2)}"
+    if len(gardes) < 3:
+        return {"sig": sig, "n": len(gardes), "prixM2": None, "perimetre": perimetre, "periode": f"{annees[2]}–{annees[0]}"}
+    n = len(gardes)
+    med = gardes[n >> 1] if n % 2 else (gardes[n // 2 - 1] + gardes[n // 2]) / 2
+    dates = sorted(x["d"] for x in ventes if x["d"])
+    return {"sig": sig, "n": n, "prixM2": arrondi(med), "perimetre": perimetre, "surfaceTypique": typique,
+            "periode": f"{dates[0][:7]} à {dates[-1][:7]}" if dates else f"{annees[2]}–{annees[0]}"}
+
+
+def terrains_lignes(lignes_dvf):
+    """Hors ligne : mutations « terrain à bâtir » recomposées depuis des lignes DVF fournies."""
+    muts = {}
+    for l in lignes_dvf:
+        if l.get("nature_mutation", "Vente") == "Vente" and str(l.get("code_nature_culture") or "") == "AB":
+            muts.setdefault(l.get("id_mutation"), []).append(l)
+    out = []
+    for mid, ls in muts.items():
+        if any(l.get("type_local") for l in ls):
+            continue
+        t = sum((_f(l.get("surface_terrain")) or 0) for l in {l.get("id_parcelle"): l for l in ls}.values())
+        out.append({"idmutation": mid, "valeurfonc": ls[0].get("valeur_fonciere"), "sterr": t,
+                    "datemut": str(ls[0].get("date_mutation") or "")[:10], "anneemut": str(ls[0].get("date_mutation") or "")[:4],
+                    "l_codinsee": [ls[0].get("code_commune")], "_lat": _f(ls[0].get("latitude")), "_lon": _f(ls[0].get("longitude"))})
+
+    def lire(loc, annee):
+        k, v = loc.split("=", 1)
+        if k == "code_insee":
+            ok = lambda m: v in m["l_codinsee"]
+        else:
+            x0, y0, x1, y1 = (float(t) for t in v.split(","))
+            ok = lambda m: m["_lat"] is not None and m["_lon"] is not None and x0 <= m["_lon"] <= x1 and y0 <= m["_lat"] <= y1
+        return [m for m in out if m["anneemut"] == str(annee) and ok(m)]
+    return lire

@@ -31,6 +31,19 @@ COUT_CONSTRUCTION_BASE = {"tendu": 2200, "moyen": 1800, "detendu": 1500}
 COUT_CONSTRUCTION_COEF = 1.00
 COUT_CONSTRUCTION_M2 = {k: int(__import__("math").floor(v * COUT_CONSTRUCTION_COEF + 0.5)) for k, v in COUT_CONSTRUCTION_BASE.items()}
 
+# JS : NEGO_MARGE / _negoMarge — marge de négociation (prix affiché → prix signé) selon la tension du marché,
+# table datée de l'application (T1 2026) ; zone lue comme expertiseZoneCout
+NEGO_MARGE_DATE = "T1 2026"
+NEGO_MARGE = {"tendu": 0.032, "moyen": 0.054, "detendu": 0.080}
+
+
+def zone_tension(st):
+    """JS : expertiseZoneCout — tendu (zone TLV ou tension élevée), moyen, détendu."""
+    tension = (st or {}).get("tension") or "Moyenne"
+    if (st or {}).get("tlv") or tension == "Élevée":
+        return "tendu"
+    return "moyen" if tension == "Moyenne" else "detendu"
+
 # JS : EXPERTISE_COEFS — coefficients d'ajustement de la méthode par comparaison
 EXPERTISE_COEFS = {
     "etat": {"neuf": 1.15, "tresbon": 1.05, "bon": 1.0, "moyen": 0.90, "renover": 0.80, "lourd": 0.65},

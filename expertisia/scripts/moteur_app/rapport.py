@@ -16,14 +16,15 @@ def comparables(comps):
     """Ventes de l'écran au format du skill : (retenues, écartées)."""
     ret, ec = [], []
     for c in comps:
-        s = c.get("sbati") or 0
-        pm2 = round(c["valeurfonc"] / s) if s else None
+        s = float(c.get("sbati") or 0)          # l'API du Cerema rend des nombres en texte
+        prix = float(c["valeurfonc"])
+        pm2 = round(prix / s) if s else None
         idx = c.get("_pm2Indexed")
         rel = (c.get("_iris") or {}).get("rel")
         v = {"id_mutation": c.get("_key"), "date": c["datemut"], "adresse": c.get("l_adresse") or "",
-             "surface": s, "pieces": c.get("nombre_pieces_principales"), "prix": c["valeurfonc"], "prix_m2": pm2,
+             "surface": s, "pieces": c.get("nombre_pieces_principales"), "prix": prix, "prix_m2": pm2,
              "prix_m2_indexe": round(idx) if idx else pm2, "distance_m": c.get("_distanceM"),
-             "lat": c.get("_lat"), "lon": c.get("_lon"), "code_commune": (c.get("l_idpar") or [""])[0][:5],
+             "lat": c.get("_lat"), "lon": c.get("_lon"), "code_commune": ((c.get("l_idpar") or [""])[0][:5] or (c.get("l_codinsee") or [""])[0]),
              "score": c.get("_compScore"), "motif": REL.get(rel, "")}
         if c.get("_selected"):
             ret.append(v)

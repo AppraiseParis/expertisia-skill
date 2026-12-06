@@ -396,7 +396,7 @@ def construire(c, forme="expertise"):
     S["attestation_independance"] = {"certif": c["certif"], "independance": c["independance"],
                                      "visiteur": mission.get("visiteur"), "visite": vis in ("interieure", "partielle", "exterieure"),
                                      "date_visite": date_longue(mission["date_visite"]) if mission.get("date_visite") else None,
-                                     "outils": "Calcul déterministe (barème, comparables DVF, méthodes de la Charte) ; "
+                                     "outils": "Moteur de calcul de l'application Expertisia (comparables DVF, méthodes de la Charte) ; "
                                                "aucune valeur proposée par une IA",
                                      "date": dt.date.today().strftime("%d/%m/%Y")}
 

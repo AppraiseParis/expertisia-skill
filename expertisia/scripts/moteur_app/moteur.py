@@ -18,6 +18,7 @@ bien d'exception, rural, récupération foncière. Ils ont leurs moteurs dans `m
 import math
 
 from . import bareme as BA
+from . import autres_biens as TY
 from .js import (NAN, arrondi, date_locale, date_parse, est_fini, fmt, fmt_e, js_str, mediane,
                  parse_float, parse_int, to_fixed, vrai)
 
@@ -232,9 +233,9 @@ def calculer_expertise(entree, maintenant_ms=None):
     ctx = Ctx(entree, maintenant_ms if maintenant_ms is not None else time.time() * 1000)
     val, sel, st = ctx.val, ctx.sel, ctx.st
     type_ = sel("expBienType")
-    if type_ in ("commerce", "bureaux", "hotel", "exploitation", "terrain", "immeuble", "exception", "rural") or \
-            (type_ == "maison" and sel("expRecupFonciere") == "oui"):
-        return {"error": "hors_perimetre", "message": f"Type « {type_} » : moteur dédié (moteurs/), hors du port résidentiel."}
+    dedie = TY.dispatcher(ctx)   # murs de commerce, bureaux, hôtel, exploitation, terrain, immeuble, exception, rural, récupération foncière
+    if dedie is not None:
+        return dedie
     surface = val("expSurface")
     if surface <= 0:
         return {"error": "surface", "message": "Surface habitable manquante."}

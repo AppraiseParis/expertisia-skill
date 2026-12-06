@@ -1,17 +1,22 @@
 """Pont entre un dossier du skill et le moteur de l'application.
 
-Le moteur copié (`moteur.py`, `decotes.py`, `selection.py`) lit ce que lit l'application : le
-formulaire d'expertise (`f`), l'état chargé à l'adresse (`st`) et les ventes retenues à l'écran.
-Ce module fabrique ces trois entrées à partir du dossier JSON du skill et des données publiques,
-en suivant les fonctions de chargement de l'application (citées en tête de chaque fonction).
+Le moteur copié (`moteur.py`, `autres_biens.py`, `decotes.py`, `selection.py`) lit ce que lit l'application :
+le formulaire d'expertise (`f`), l'état chargé à l'adresse (`st`) et les ventes retenues à l'écran. Ce module
+fabrique ces trois entrées à partir du dossier JSON du skill et des données publiques, en suivant les
+fonctions de chargement de l'application (citées en tête de chaque fonction). Tous les types de bien
+passent par ce moteur, sans autre calcul.
+
+Ventes : comme l'application, la base DVF interne dans Paris (émulée par les lignes geo-dvf du carré
+de 1 km), sinon l'API DVF du Cerema en cascade de rayons (1, 2, 5 km, commune). Hors ligne, les
+lignes fournies rejouent l'une ou l'autre route.
 
 Ce qui diffère de l'application, et seulement cela :
-- les ventes viennent de geo-dvf en ligne, pas de la copie DVF interne de l'application ;
-- l'emplacement chiffré (équipements, desserte) n'est pas interrogé : il vient d'un service
-  privé de l'application ; les curseurs « transport » et « commerces » gardent leur défaut, sauf
-  saisie dans le dossier ;
-- la tendance de marché, les loyers d'annonce, le zonage et les risques sont lus le jour du
-  calcul, comme l'application le fait le jour où l'adresse est saisie.
+- l'emplacement chiffré (équipements, desserte) n'est pas interrogé : il vient d'un service privé de
+  l'application ; les curseurs « transport » et « commerces » gardent leur défaut, sauf saisie ;
+- la tendance de marché, les loyers d'annonce, le zonage et les risques sont lus le jour du calcul,
+  comme l'application le fait le jour où l'adresse est saisie ;
+- les réglages du cabinet (pondération et taux par défaut de la page Paramètres) gardent les valeurs
+  d'origine de l'application.
 Un écart de valeur entre l'application et le skill sur un même dossier vient donc des données.
 """
 import json
@@ -29,6 +34,9 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(ICI, "defauts.json"), encoding="utf-8") as _f:
     _D = json.load(_f)
 DEFAUTS, OPTIONS = _D["f"], _D["opts"]
+# JS : EXP_CHAMPS_MOTEUR (champs envoyés au moteur), plus ceux que lit la grille de curseurs à l'écran
+CHAMPS_MOTEUR = set(_D["champs_moteur"]) | {"expDiagAmiante", "expDiagPlomb", "expDiagElec", "expDiagGaz", "expDiagERP",
+                                            "expDiagTermites", "expValeurExpert"}
 
 TABULAIRE = "https://tabular-api.data.gouv.fr/api/resources/{rid}/data/?{q}"
 RES = {   # JS : const RES (identifiants data.gouv.fr de l'application)
@@ -61,11 +69,133 @@ NOMBRES = {"surface": "expSurface", "pieces": "expPieces", "etage": "expEtage", 
            "terrain": "expTerrain", "annee_construction": "expAnnee", "renovation_annee": "expRenovAnnee",
            "travaux": "expTravaux", "travaux_copro": "expTravauxCopro", "charges_mensuelles": "expCharges",
            "loyer_marche_m2_mensuel": "expLoyerMarche", "taux_capitalisation_pct": "expTauxCapOverride"}
-TERRASSES = {"balcon", "terrasse", "loggia"}
+TERRASSES = {"balcon", "terrasse"}   # « loggia » est une catégorie de l'application (ANNEXES_APPART)
 
 
-class HorsPerimetre(Exception):
-    """L'application passerait à une autre source ou à un autre moteur : le skill garde le sien."""
+# Biens à moteur propre : l'application ne cherche pas de ventes de logements pour eux.
+TYPES_DEDIES = ("commerce", "bureaux", "hotel", "exploitation", "terrain", "immeuble", "exception", "rural")
+
+# Blocs du dossier (clé → champ du formulaire). Les montants et taux s'écrivent comme dans l'application
+# (taux et pourcentages en %, loyers annuels, durées en années ou en mois selon le libellé du champ).
+BLOCS = {
+    "commerce": {"format": "expCoFormat", "valeur_locative_m2": "expCoPrixZ1", "taux": "expCoTaux", "occupation": "expCoOccupation",
+                 "secteur": "expCoSecteur", "vacance_mois": "expCoVacance", "droit_entree": "expCoDroitEntree", "loyer": "expCoLoyer",
+                 "annees": "expCoAnnees", "indexation": "expCoIlc", "actualisation": "expCoActu",
+                 "deplafonnement": "expCoDeplafonnement", "etalement": "expCoLissage", "travaux": "expCoTravaux",
+                 "prix_murs_m2": "expCoPrixMurs", "chiffre_affaires": "expCoCA", "destination": "expCoDestination",
+                 "echeance": "expCoEcheance"},
+    "droit_au_bail": {"mode": "expCoEvMode", "coef": "expCoEvCoef", "vl_marche": "expCoEvVlMarche", "reference": "expCoEvDabRef",
+                      "fonds": "expCoEvFonds", "remploi": "expCoEvRemploi", "trouble": "expCoEvTrouble",
+                      "demenagement": "expCoEvDemenag", "autres": "expCoEvAutres"},
+    "bureaux": {"loyer_m2": "expBuLoyerM2", "parkings": "expBuParkings", "loyer_parking": "expBuLoyerPark", "taux": "expBuTaux",
+                "base_taux": "expBuTauxBase", "droits": "expBuDroits", "occupation": "expBuOccupation", "loyer": "expBuLoyer",
+                "annees": "expBuAnnees", "actualisation": "expBuActu", "vacance_mois": "expBuVacance",
+                "franchise_mois": "expBuFranchise", "franchise_restante_mois": "expBuFranchiseRest", "indexation": "expBuIlat",
+                "travaux": "expBuTravaux", "prix_m2": "expBuPrixM2"},
+    "hotel": {"chambres": "expHoChambres", "prix_moyen": "expHoPrix", "occupation_pct": "expHoOcc", "commissions": "expHoComm",
+              "effort": "expHoEffort", "recettes_annexes": "expHoAnnexes", "effort_annexes": "expHoEffortAnn",
+              "charges": "expHoCharges", "rbe": "expHoRbe", "prix_chambre": "expHoPrixChambre", "taux": "expHoTaux",
+              "occupation": "expHoOccupation", "loyer": "expHoLoyer", "annees": "expHoAnnees", "actualisation": "expHoActu",
+              "travaux": "expHoTravaux"},
+    "exploitation": {"format": "expExFormat", "unites": "expExUnites", "chiffre_affaires": "expExCA", "prix_unitaire": "expExPrix",
+                     "periode": "expExPeriode", "occupation_pct": "expExOcc", "effort": "expExEffort", "prix_unite": "expExPrixUnite",
+                     "rbe": "expExRbe", "charges": "expExCharges", "taux": "expExTaux", "occupation": "expExOccupation",
+                     "loyer": "expExLoyer", "annees": "expExAnnees", "actualisation": "expExActu", "travaux": "expExTravaux"},
+    "immeuble": {"loyers_en_place": "expImLoyers", "loyers_vacants": "expImLoyersVacants", "vacance_impayes": "expImVacance",
+                 "charges_non_recuperables": "expImCharges", "taux_capitalisation": "expImTaux", "travaux": "expImTravaux",
+                 "prix_bloc_m2": "expImPrixBloc", "lots": "expImLots"},
+    "decoupe": {"prix_lot_m2": "expImPrixLot", "part_occupee": "expImPartOccupee", "decote_occupation": "expImDecoteOcc",
+                "frais": "expImFraisDecoupe"},
+    "terrain": {"prix_reference_m2": "expTePrixRef", "surface_typique": "expTeTypique", "coef_surplus": "expTeCoefZ2",
+                "divisible": "expTeDivisible", "surface_plancher": "expTeSdp", "rendement": "expTeRendement",
+                "prix_vente_m2": "expTePrixVente", "cout_construction_m2": "expTeCout", "honoraires": "expTeHonoraires",
+                "frais_generaux": "expTeFraisGen", "marge": "expTeMarge", "charges": "expTeCharges",
+                "frais_acquisition": "expTeFraisAcq"},
+    "exception": {"format": "expXcFormat", "prix_m2": "expXcPrix", "nb_references": "expXcNbRefs", "part_offres": "expXcPartOffres",
+                  "negociation": "expXcNego", "dependances_m2": "expXcDep", "dependances_coef": "expXcDepCoef",
+                  "parc_ha": "expXcParcHa", "parc_prix_ha": "expXcParcPrix", "delai_mois": "expXcDelai",
+                  "charges_detention": "expXcCharges", "travaux": "expXcTravaux", "cout_neuf_m2": "expXcCoutNeuf",
+                  "vetuste": "expXcVetuste", "terrain": "expXcTerrain"},
+    "rural": {"terres_libres_ha": "expRuTerresLibresHa", "terres_libres_prix_ha": "expRuTerresLibresPrix",
+              "terres_louees_ha": "expRuTerresLoueesHa", "terres_louees_prix_ha": "expRuTerresLoueesPrix",
+              "vignes_ha": "expRuVignesHa", "vignes_prix_ha": "expRuVignesPrix", "foret_ha": "expRuForetHa",
+              "foret_fonds_prix_ha": "expRuForetFonds", "peuplement": "expRuPeuplement",
+              "peuplement_abattement": "expRuPeuplementAbat", "chasse_loyer": "expRuChasse", "chasse_taux": "expRuChasseTaux",
+              "habitation_m2": "expRuHabM2", "habitation_prix_m2": "expRuHabPrix", "batiments_m2": "expRuBatM2",
+              "batiments_prix_m2": "expRuBatPrix", "fermage_ha": "expRuFermage", "fermage_taux": "expRuFermageTaux",
+              "travaux": "expRuTravaux"},
+    "dcf": {"mode": "expDcfMode", "duree": "expDcfDuree", "taux_actualisation": "expDcfTaux", "taux_sortie": "expDcfSortie",
+            "croissance": "expDcfCroissance", "frais_cession": "expDcfFrais", "provision_travaux": "expDcfCapex",
+            "vacance_relocation_mois": "expDcfVacance"},
+    "bail_construction": {"duree_restante": "expBcDuree", "redevance": "expBcRedevance", "taux": "expBcTaux"},
+    "recuperation_fonciere": {"terrain_prix_m2": "expTerrainPrixM2", "demolition": "expDemolition"},
+    # logement : coût de remplacement (maison), annexes à forfait, bien loué, démembrement, succession
+    "sol_construction": {"cout_construction_m2": "expCoutNeufM2", "vetuste": "expVetustePct", "obsolescence": "expObsolescencePct",
+                         "inadaptation": "expInadaptationPct", "terrain_prix_m2": "expTerrainPrixM2",
+                         "terrain_divisible": "expTerrainDivisible", "terrain_excedent_coef": "expTerrainExcCoef",
+                         "terrain_encombrement": "expTerrainEncombrement"},
+    "forfaits": {"parking_prix": "expParkingPrix", "cave_prix": "expCavePrix", "chambre_service_m2": "expChSerSurf",
+                 "chambre_service_prix": "expChSerPrix"},
+    "location": {"methode": "expLoueMethode", "taux": "expLoueTaux", "annees_restantes": "expLoueAnnees"},
+    "diagnostics": {"amiante": "expDiagAmiante", "plomb": "expDiagPlomb", "electricite": "expDiagElec", "gaz": "expDiagGaz",
+                    "erp": "expDiagERP", "termites": "expDiagTermites"},
+}
+# Zones pondérées des murs de commerce : clé du dossier → préfixe du trio Surf/Coef de l'application
+ZONES_COMMERCE = {
+    "boutique": {"angle": "Angle", "z1": "Z1", "z2": "Z2", "z3": "Z3", "z4": "Z4", "annexes_rdc": "AnnRdc", "sous_sol_vente": "SsVente",
+                 "sous_sol_annexes": "SsAnn", "etage1_vente": "Et1Vente", "etage1_annexes": "Et1Ann", "etage2": "Et2"},
+    "moyenne": {"rdc_vente": "MsRdc", "rdc_annexes": "MsRdcAnn", "techniques": "MsTech", "sous_sol_vente": "MsSs",
+                "etage1_vente": "MsEt1", "mezzanine": "MsMezz", "etage2_vente": "MsEt2", "etage3_vente": "MsEt3",
+                "annexes_etages": "MsAnn"},
+    "grand": {"vente": "GmVente", "annexes": "GmAnn"},
+    "centre": {"rdc": "CcRdc", "etage1_mail": "CcEt1Mail", "etage1_boutique": "CcEt1Bout", "mezzanine": "CcMezz"},
+    "retail": {"rdc": "RpRdc", "etage1_vente": "RpEt1", "mezzanine_vente": "RpMezzV", "mezzanine_reserves": "RpMezzR",
+               "annexes": "RpAnn", "ext_couverte": "RpExtCouv", "ext_decouverte": "RpExtDec", "reserves_decouvertes": "RpResDec"},
+    "entrepot": {"stockage": "EnStock", "bureaux": "EnBur", "sociaux": "EnSoc", "mezzanine": "EnMezz", "techniques": "EnTech"},
+    "activite": {"production": "AcProd", "bureaux": "AcBur", "etage": "AcEt", "reserves": "AcRes", "techniques": "AcTech"},
+}
+SURFACE_DU_BIEN = {"bureaux": "expBuSurface", "immeuble": "expImSurface", "terrain": "expTeSurface", "exception": "expXcSurface"}
+# Annexes à surface pondérée (JS : ANNEXES_COEF) : catégorie → (champ, coefficient pré-rempli par l'application)
+ANNEXES_APPART = {
+    "terrasse_petite": ("expAxTerrasse", 0.20), "terrasse_grande": ("expAxTerrasse", 0.10), "balcon_utile": ("expAxTerrasse", 0.20),
+    "balcon_etroit": ("expAxTerrasse", 0.00), "loggia": ("expAxTerrasse", 0.30), "rooftop": ("expAxTerrasse", 0.35),
+    "mansarde": ("expAxMansarde", 0.50), "jardin_petit": ("expAxJardin", 0.10), "jardin_grand": ("expAxJardin", 0.05),
+    "cave": ("expAxCave", 0.00), "mezz_habitable": ("expAxMezzanine", 1.00), "mezz_accessible": ("expAxMezzanine", 0.50)}
+ANNEXES_MAISON = {
+    "habitable": ("expMxNiveaux", 1.00), "enterre_bas": ("expMxSousSol", 0.10), "enterre_haut": ("expMxSousSol", 0.20),
+    "acces_garage": ("expMxSousSol", 0.30), "pp_sans": ("expMxSousSol", 0.60), "pp_avec": ("expMxSousSol", 0.70),
+    "non_parquete": ("expMxCombles", 0.00), "grenier_trappe": ("expMxCombles", 0.10), "grenier_escalier": ("expMxCombles", 0.20),
+    "amenageable": ("expMxCombles", 0.40), "garage": ("expMxGarage", 0.45), "terrasse_petite": ("expMxTerrasse", 0.25),
+    "terrasse_grande": ("expMxTerrasse", 0.15), "loggia": ("expMxTerrasse", 0.30), "rooftop": ("expMxTerrasse", 0.35),
+    "jardin_petit": ("expMxJardin", 0.10), "jardin_grand": ("expMxJardin", 0.05)}
+BASE_TAUX = {"acte_en_main": "aem", "aem": "aem", "hors_droits": "hd", "hd": "hd"}
+
+
+class CalculImpossible(ValueError):
+    """Le moteur de l'application refuse le calcul (donnée manquante) : son message est rendu tel quel."""
+
+
+class ChampInconnu(ValueError):
+    """Un champ du formulaire que le moteur de l'application ne lit pas."""
+
+
+def _valeur_champ(i, v):
+    """Valeur d'un champ du formulaire : oui/non pour les listes à deux choix, nombre ou texte sinon."""
+    opts = OPTIONS.get(i) or []
+    if isinstance(v, bool):
+        if set(opts) >= {"oui", "non"}:
+            return "oui" if v else "non"
+        return "1" if v else "0"
+    return _s(v)
+
+
+def _bloc(f, d, table):
+    for k, i in table.items():
+        if (d or {}).get(k) not in (None, ""):
+            v = d[k]
+            if i == "expBuTauxBase":
+                v = BASE_TAUX.get(str(v), v)
+            f[i] = _valeur_champ(i, v)
 
 
 def _s(x):
@@ -114,6 +244,7 @@ def champs(dos, bien, date_valeur):
     if bien.get("parking") is not None:
         f["expParking"] = str(max(0, min(2, int(bien["parking"] or 0))))
     annexes = bien.get("annexes") or []
+    # catégories génériques (balcon, terrasse, loggia, jardin) : champs historiques de l'application
     terr = sum(float(a.get("surface") or 0) for a in annexes if a.get("categorie") in TERRASSES)
     jard = sum(float(a.get("surface") or 0) for a in annexes if a.get("categorie") == "jardin")
     if terr:
@@ -150,6 +281,50 @@ def champs(dos, bien, date_valeur):
             f[i] = _s(p[k])
     if dos.get("valeur_expert"):
         f["expValeurExpert"] = _s(dos["valeur_expert"])
+    # Blocs propres au type de bien, au droit évalué et aux méthodes complémentaires
+    t = bien["type"]
+    if t in SURFACE_DU_BIEN and bien.get("surface") not in (None, ""):
+        f[SURFACE_DU_BIEN[t]] = _s(bien["surface"])
+    for k in ("commerce", "bureaux", "hotel", "exploitation", "immeuble", "terrain", "exception", "rural", "dcf"):
+        _bloc(f, dos.get(k), BLOCS[k])
+    for k in ("sol_construction", "forfaits", "location", "diagnostics"):   # logement : dans le dossier ou dans bien
+        d = dos.get(k) or bien.get(k)
+        _bloc(f, d if isinstance(d, dict) else None, BLOCS[k])
+    co = dos.get("commerce") or {}
+    _bloc(f, co.get("droit_au_bail"), BLOCS["droit_au_bail"])
+    for zk, z in (co.get("zones") or {}).items():
+        px = ZONES_COMMERCE.get(f.get("expCoFormat") or "boutique", {}).get(zk)
+        if px is None:
+            raise ChampInconnu(f"commerce.zones.{zk} : zone inconnue pour le format « {f.get('expCoFormat')} » "
+                               f"(zones : {', '.join(ZONES_COMMERCE.get(f.get('expCoFormat') or 'boutique', {}))})")
+        z = z if isinstance(z, dict) else {"surface": z}
+        f[f"expCo{px}Surf"] = _s(z.get("surface"))
+        if z.get("coef") is not None:
+            f[f"expCo{px}Coef"] = _s(z["coef"])
+    _bloc(f, (dos.get("immeuble") or {}).get("decoupe"), BLOCS["decoupe"])
+    if droit.get("type") == "bail_construction":
+        _bloc(f, droit, BLOCS["bail_construction"])
+    if droit.get("pourcentage") not in (None, ""):     # démembrement : fraction de la pleine propriété retenue par l'expert
+        f["expDemembrementPct"] = _s(droit["pourcentage"])
+    rf = dos.get("recuperation_fonciere")
+    if rf:
+        f["expRecupFonciere"] = "oui"
+        _bloc(f, rf, BLOCS["recuperation_fonciere"])
+    if mission.get("occupe_au_deces") is not None:
+        f["expOccupeDeces"] = "oui" if mission["occupe_au_deces"] in (True, "oui") else "non"
+    # Annexes à surface pondérée : catégories de l'application (coef pré-rempli comme à l'écran, ajustable)
+    cat = ANNEXES_MAISON if t == "maison" else ANNEXES_APPART
+    for a in annexes:
+        c = a.get("categorie")
+        if c in cat:
+            i, coef = cat[c]
+            f[i + "Cat"], f[i + "Surf"] = c, _s(a.get("surface"))
+            f[i + "Coef"] = _s(a["coef"] if a.get("coef") is not None else coef)
+    # Tout champ du formulaire de l'application, tel quel (curseurs et saisies que le dossier ne nomme pas)
+    for i, v in (dos.get("formulaire") or {}).items():
+        if i not in CHAMPS_MOTEUR:
+            raise ChampInconnu(f"formulaire.{i} : ce champ n'est pas lu par le moteur de l'application")
+        f[i] = _valeur_champ(i, v)
     return f
 
 
@@ -351,22 +526,51 @@ def etat(bien, pub, en_ligne=True):
     return st
 
 
+def terrains(bien, f, maintenant_ms, lignes_dvf=None, en_ligne=True):
+    """JS : collecterTerrainsDVF — ventes de terrains à bâtir du secteur, pour une maison ou un terrain."""
+    t = bien["type"]
+    terrain = _f(f.get("expTeSurface") if t == "terrain" else f.get("expTerrain"))
+    if t not in ("maison", "terrain") or not (terrain > 0):
+        return None
+    if en_ligne:
+        lire = None
+    elif lignes_dvf:
+        lire = S.terrains_lignes(lignes_dvf)
+    else:
+        return None
+    return _essai(S.terrains_dvf, str(bien.get("code_commune") or ""), bien["lat"], bien["lon"], terrain, maintenant_ms, lire)
+
+
 # ── Ventes ───────────────────────────────────────────────────────────────────
 
-def ventes(bien, lignes_dvf, maintenant_ms, en_ligne=True, iris_geojson=None, choix=None):
-    """Le chemin de l'écran : route de la base interne, IRIS, filtre, plafond, tendance du secteur."""
-    rows = S.lignes_base(lignes_dvf)
-    out, ecartes = S.ventes_rayon(rows, bien["lat"], bien["lon"], bien["type"], float(bien["surface"]), maintenant_ms)
+def ventes(bien, lignes_dvf, maintenant_ms, en_ligne=True, iris_geojson=None, choix=None, lire=None):
+    """Le chemin de l'écran (JS : collecterComparablesDVF → fetchDvfComparables) : la base interne de
+    l'application dans Paris (au moins 3 ventes à 1 km), sinon l'API DVF du Cerema en cascade de rayons ;
+    puis IRIS, filtre, plafond, choix de l'expert et tendance du secteur."""
+    if bien["type"] in TYPES_DEDIES:            # l'application ne cherche pas de ventes de logements
+        return [], {}, {"route": None}
+    lat, lon, surface = bien["lat"], bien["lon"], float(bien["surface"])
+    out, ecartes, route, meta_r = None, [], None, {}
+    if lignes_dvf is not None and S.dans_base_interne(lat, lon):
+        rows = S.lignes_base(lignes_dvf)
+        out, ecartes = S.ventes_rayon(rows, lat, lon, bien["type"], surface, maintenant_ms)
+        route = "base"
     if not out:
-        raise HorsPerimetre("moins de 3 ventes à 1 km : l'application passe alors à une autre source de ventes")
+        if lire is None and not en_ligne:       # hors ligne : les lignes fournies rejouent l'API
+            lire = S._filtre_lignes(S.geomutations_lignes(lignes_dvf or []))
+        out, meta_r = S.ventes_cerema(lat, lon, str(bien.get("code_commune") or ""), bien["type"], surface, maintenant_ms, lire)
+        route = "cerema"
     iris = None
-    if en_ligne or iris_geojson is not None:
-        iris = _essai(S.iris_autour, bien["lat"], bien["lon"], iris_geojson)
+    if out and (en_ligne or iris_geojson is not None):
+        iris = _essai(S.iris_autour, lat, lon, iris_geojson)
     for i, c in enumerate(out):
-        c["_key"] = f"{c['datemut']}|{c['valeurfonc']}|{c['sbati']}|{c.get('l_adresse') or i}"
+        c["_key"] = (c.get("idmutation") or c.get("idmutinvar")
+                     or f"{c['datemut']}|{c['valeurfonc']}|{c['sbati']}|{c.get('l_adresse') or i}")
         c["_selected"] = True
     S.filtrer(out, float(bien["surface"]), {"expBienType": bien["type"]}, iris, maintenant_ms)
     comps, meta = S.plafonner(out, float(bien["surface"]), bien["type"] != "maison", iris, maintenant_ms)
+    if route == "cerema":
+        meta.update(usedRadius=meta_r.get("rayon"), widened=meta_r.get("elargi"))
     # l'expert coche ou décoche une vente à l'écran (identifiant : la clé `_key` de l'application)
     ch = choix or {}
     for c in comps:
@@ -377,7 +581,7 @@ def ventes(bien, lignes_dvf, maintenant_ms, en_ligne=True, iris_geojson=None, ch
     taux, src = S.tendance_secteur(bien["lat"], bien["lon"], bien.get("code_commune"), bien["type"], maintenant_ms, en_ligne)
     meta["tauxAnnuelSecteur"] = taux
     return comps, meta, {"iris": (iris or {}).get("sujet"), "tendance_source": src, "ecartes_prix_bas": len(ecartes),
-                         "lignes": len(rows)}
+                         "route": route, "rayon": meta_r.get("rayon"), "elargi": bool(meta_r.get("elargi"))}
 
 
 # ── Calcul ───────────────────────────────────────────────────────────────────
@@ -387,26 +591,37 @@ DECOTES_APPLI = ("etage", "bruit", "visavis", "luminosite", "vue", "plan", "stan
                  "juridique", "technique", "liquidite")
 
 
-def evaluer(dos, bien, pub, date_valeur, lignes_dvf, en_ligne=True, maintenant_ms=None, nuis=None):
+def evaluer(dos, bien, pub, date_valeur, lignes_dvf, en_ligne=True, maintenant_ms=None, nuis=None, lire=None):
     """Valeur de l'application pour ce dossier.
 
+    `lire` : lecteur de l'API du Cerema (par défaut l'API en ligne ; le script principal la garde en cache).
     `maintenant_ms` : l'horloge (l'application prend l'heure du calcul ; un dossier peut la figer
     par `"horloge": "AAAA-MM-JJTHH:MM:SSZ"`)."""
     now = maintenant_ms if maintenant_ms is not None else (
         date_parse(dos["horloge"]) if dos.get("horloge") else time.time() * 1000)
     f = champs(dos, bien, date_valeur)
-    if not bien.get("environnement"):
+    if not bien.get("environnement") and bien["type"] not in TYPES_DEDIES:
         if nuis is None and en_ligne:
             nuis = nuisances(bien["lat"], bien["lon"])
         if nuis is not None:
             f["expEnvironnement"] = environnement(nuis)
     st = etat(bien, pub, en_ligne)
-    comps, meta, info = ventes(bien, lignes_dvf, now, en_ligne, choix=dos.get("comparables_choix"))
+    age = (dos.get("droit") or {}).get("age_usufruitier")
+    if age not in (None, ""):
+        st["usufruitAge"] = _s(age)
+    st["terrainsDvf"] = terrains(bien, f, now, lignes_dvf, en_ligne)
+    comps, meta, info = ventes(bien, lignes_dvf, now, en_ligne, choix=dos.get("comparables_choix"), lire=lire)
     entree = {"f": f, "st": st, "docsCount": 0, "comparables": comps, "compMeta": meta, "mode": "expertise", "opts": []}
     calc = json.loads(json.dumps(entree))
     r = calculer_expertise(calc, now)            # le moteur indexe les ventes sur `calc` (prix au m² indexé)
     if r.get("error"):
-        raise HorsPerimetre(r.get("message") or r["error"])
+        raise CalculImpossible(r.get("message") or r["error"])
+    if bien["type"] in TYPES_DEDIES or "recupFonciere" in r:
+        # biens à moteur propre (et récupération foncière) : l'application rend sa valeur et sa fourchette
+        # telles quelles, sans grille de curseurs
+        return {"entree": entree, "resultat": r, "grille": None, "valeur": r["valeurRetenue"],
+                "fourchette": [r["fourchetteBas"], r["fourchetteHaut"]], "comparables": calc["comparables"],
+                "meta": meta, "info": info, "nuisances": nuis, "forcees": {}, "horloge": now}
     forcees = {k: float(v["valeur"] if isinstance(v, dict) else v) for k, v in (dos.get("decotes") or {}).items()
                if k in DECOTES_APPLI}
     g = appliquer_grille(entree, r, now, forcees)

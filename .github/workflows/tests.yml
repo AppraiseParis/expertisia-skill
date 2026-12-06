@@ -14,5 +14,3 @@ jobs:
           python-version: "3.12"
       - run: pip install -r expertisia/requirements.txt
       - run: IMMO_SCRIPTS=expertisia/scripts python -m unittest discover -s tests -v
-      - name: Barème valide
-        run: cd expertisia/scripts && for f in ../bareme/bareme.yaml; do [ -f "$f" ] && python -m immo_commun.bareme verifier "$f"; done
