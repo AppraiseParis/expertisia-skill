@@ -732,3 +732,25 @@ class TestFormatAppli(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDvfRepliFichiers(unittest.TestCase):
+    """API tabulaire muette : les fichiers geo-dvf prennent le relais (07/12/2026)."""
+
+    def test_repli_sur_les_fichiers(self):
+        import io
+        from unittest import mock
+        from immo_commun import dvf as D
+        entete = "id_mutation,nature_mutation,latitude,longitude,valeur_fonciere\n"
+        dedans = f"m1,Vente,{LAT},{LON},100000\n"
+        dehors = f"m2,Vente,{LAT + 1},{LON},100000\n"
+
+        def ouvrir(req, timeout=None):
+            return io.BytesIO((entete + dedans + dehors).encode())
+
+        with mock.patch.object(D, "ressources_par_annee", return_value={2025: ["r"]}), \
+                mock.patch.object(D, "interroger_ressource", side_effect=OSError("reset")), \
+                mock.patch.object(D, "communes_du_carre", return_value=["75111"]), \
+                mock.patch.object(D.urllib.request, "urlopen", side_effect=ouvrir):
+            lignes = D.charger(annees=[2025], lat=LAT, lon=LON, rayon=1000)
+        self.assertEqual([l["id_mutation"] for l in lignes], ["m1"])

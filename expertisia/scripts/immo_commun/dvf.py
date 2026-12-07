@@ -157,6 +157,62 @@ def charger(communes=None, annees=(), lat=None, lon=None, rayon=None):
     with cf.ThreadPoolExecutor(3) as ex:  # trois années à la fois, sans charger l'API
         for ls in ex.map(une, taches):
             lignes.extend(ls)
+    if not lignes and lat is not None and lon is not None and rayon:
+        # L'API tabulaire ne répond pas (réseau filtré, panne) : sans repli, le calcul partait en silence
+        # sur une autre source, avec moins de ventes (7 au lieu de 12 le 07/12/2026, 8 impasse Saint-Sébastien).
+        lignes = charger_fichiers(annees, lat, lon, rayon)
+    return lignes
+
+
+GEO_DVF = "https://files.data.gouv.fr/geo-dvf/latest/csv/{annee}/communes/{dep}/{insee}.csv"
+REVERSE = "https://data.geopf.fr/geocodage/reverse?lon={lon}&lat={lat}&limit=1&index=address"
+
+
+def communes_du_carre(lat, lon, rayon):
+    """Codes INSEE (arrondissements à Paris, Lyon, Marseille) des neuf points du carré autour du bien."""
+    z = carre(lat, lon, rayon)
+    codes = set()
+    for la in (z[0], lat, z[1]):
+        for lo in (z[2], lon, z[3]):
+            try:
+                f = (_get_json(REVERSE.format(lon=round(lo, 6), lat=round(la, 6)), timeout=20, essais=2)
+                     .get("features") or [])
+                if f and f[0]["properties"].get("citycode"):
+                    codes.add(f[0]["properties"]["citycode"])
+            except Exception:
+                continue
+    return sorted(codes)
+
+
+def charger_fichiers(annees, lat, lon, rayon):
+    """Repli : fichiers communaux geo-dvf (même jeu, même format), lignes gardées dans le carré."""
+    codes = communes_du_carre(lat, lon, rayon)
+    if not codes:
+        return []
+    z = carre(lat, lon, rayon)
+    lignes = []
+    for a in annees:
+        for c in codes:
+            url = GEO_DVF.format(annee=a, dep=c[:3] if c.startswith("97") else c[:2], insee=c)
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=90) as r:
+                    texte = r.read().decode("utf-8")
+            except urllib.error.HTTPError as e:
+                if e.code != 404:   # 404 : année pas encore publiée
+                    print(f"[dvf] fichier {c} {a} indisponible ({e})", file=sys.stderr)
+                continue
+            except Exception as e:
+                print(f"[dvf] fichier {c} {a} indisponible ({e})", file=sys.stderr)
+                continue
+            for l in csv.DictReader(texte.splitlines()):
+                try:
+                    la, lo = float(l.get("latitude") or "nan"), float(l.get("longitude") or "nan")
+                except ValueError:
+                    continue
+                if l.get("nature_mutation") == "Vente" and z[0] < la < z[1] and z[2] < lo < z[3]:
+                    lignes.append(l)
+    print(f"[dvf] API indisponible : {len(lignes)} lignes lues dans les fichiers geo-dvf ({', '.join(codes)})",
+          file=sys.stderr)
     return lignes
 
 
