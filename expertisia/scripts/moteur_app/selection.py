@@ -43,7 +43,7 @@ FUSIONS = {"93059": "93066", "95282": "95169"}
 F = {"surfBandVille": 0.15, "surfBandRural": 0.30, "ageMaxVilleM": 24, "ageMaxRuralM": 36,
      "distMaxVilleM": 2000, "distMaxRuralM": 6000, "distMaxDenseM": 1200, "hyperDenseDistM": 1100,
      "iqrK": 1.5, "iqrMinRelDev": 0.25, "dpeMaxEcart": 2, "fewComps": 8, "denseDistM": 2000,
-     "minKeep": 5, "maxKeep": 12, "memeImmeubleM": 40}
+     "minKeep": 5, "maxKeep": 12, "memeImmeubleM": 40, "voieSuffit": 5}
 COMP_MAX_LISTE = 100
 
 # JS : _VOIE_TYPES, _voieNorm, _voieSujet, _compRang (2.27.0) — même immeuble, puis même voie
@@ -383,6 +383,13 @@ def filtrer(arr, surface_bien, f, iris, maintenant_ms, label=None):
     for c in arr:
         _quartier(c, iris)
         c["_compScore"] = pertinence(c, surface_bien, is_app, maintenant_ms)
+    # Application 2.28.1 : dès voieSuffit ventes de l'immeuble ou de la voie, elles seules fondent la valeur.
+    meme_voie = [c for c in arr if c["_selected"] and (c.get("_rang") or 0) >= 1]
+    if len(meme_voie) >= F["voieSuffit"]:
+        for c in arr:
+            if c["_selected"] and not (c.get("_rang") or 0) >= 1:
+                c.update(_selected=False, _exclByRelevance=True,
+                         _exclReasons=[f"{len(meme_voie)} ventes dans l'immeuble ou la même voie"])
     retenues = sorted([c for c in arr if c["_selected"]], key=lambda c: (-(c.get("_rang") or 0), -(c["_compScore"] or 0)))
     for c in retenues[F["maxKeep"]:]:
         c.update(_selected=False, _exclByRelevance=True, _exclReasons=[f"au-delà des {F['maxKeep']} plus pertinentes"])
