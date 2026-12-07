@@ -567,7 +567,8 @@ def ventes(bien, lignes_dvf, maintenant_ms, en_ligne=True, iris_geojson=None, ch
         c["_key"] = (c.get("idmutation") or c.get("idmutinvar")
                      or f"{c['datemut']}|{c['valeurfonc']}|{c['sbati']}|{c.get('l_adresse') or i}")
         c["_selected"] = True
-    S.filtrer(out, float(bien["surface"]), {"expBienType": bien["type"]}, iris, maintenant_ms)
+    S.filtrer(out, float(bien["surface"]), {"expBienType": bien["type"]}, iris, maintenant_ms,
+              label=bien.get("adresse_normalisee") or bien.get("adresse"))
     comps, meta = S.plafonner(out, float(bien["surface"]), bien["type"] != "maison", iris, maintenant_ms)
     if route == "cerema":
         meta.update(usedRadius=meta_r.get("rayon"), widened=meta_r.get("elargi"))

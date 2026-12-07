@@ -43,8 +43,40 @@ FUSIONS = {"93059": "93066", "95282": "95169"}
 F = {"surfBandVille": 0.15, "surfBandRural": 0.30, "ageMaxVilleM": 24, "ageMaxRuralM": 36,
      "distMaxVilleM": 2000, "distMaxRuralM": 6000, "distMaxDenseM": 1200, "hyperDenseDistM": 1100,
      "iqrK": 1.5, "iqrMinRelDev": 0.25, "dpeMaxEcart": 2, "fewComps": 8, "denseDistM": 2000,
-     "minKeep": 5, "maxKeep": 12}
+     "minKeep": 5, "maxKeep": 12, "memeImmeubleM": 40}
 COMP_MAX_LISTE = 100
+
+# JS : _VOIE_TYPES, _voieNorm, _voieSujet, _compRang (2.27.0) — même immeuble, puis même voie
+VOIE_TYPES = {"IMPASSE": "IMP", "BOULEVARD": "BD", "AVENUE": "AV", "PASSAGE": "PAS", "PLACE": "PL", "ALLEE": "ALL",
+              "CHEMIN": "CHE", "SQUARE": "SQ", "VILLA": "VLA", "ROUTE": "RTE", "FAUBOURG": "FG", "COURS": "CRS",
+              "QUAI": "QUAI", "CITE": "CITE", "RUE": "RUE"}
+
+
+def voie_norm(v):
+    import unicodedata
+    if not v:
+        return ""
+    t = "".join(ch for ch in unicodedata.normalize("NFD", str(v)) if not ("\u0300" <= ch <= "\u036f")).upper()
+    t = re.sub(r"\s+", " ", re.sub(r"[-'’.,]", " ", t)).strip()
+    t = re.sub(r"\bSTE\b", "SAINTE", re.sub(r"\bST\b", "SAINT", t))
+    w = t.split(" ")
+    if w and w[0] in VOIE_TYPES:
+        w[0] = VOIE_TYPES[w[0]]
+    return " ".join(w)
+
+
+def voie_sujet(label):
+    """« 8 Impasse Saint-Sébastien 75011 Paris » → « IMP SAINT SEBASTIEN »."""
+    t = re.sub(r"^\s*\d+\s*(?:bis|ter|quater|[a-z])?\s+", "", label or "", flags=re.I)
+    return voie_norm(re.sub(r"\s+\d{5}\b.*$", "", t))
+
+
+def rang(c, voie):
+    if c.get("_distanceM") is not None and c["_distanceM"] <= F["memeImmeubleM"]:
+        return 2
+    if voie and c.get("l_adresse") and voie_norm(c["l_adresse"]) == voie:
+        return 1
+    return 0
 
 # JS : NOTAIRES_REF (évolution sur un an, Notaires-INSEE)
 NOTAIRES_EVO1AN = {"75": 0.014, "77": 0.007, "78": 0.011, "91": 0.006, "92": 0.015, "93": 0.010, "94": 0.006,
@@ -137,10 +169,17 @@ def ventes_rayon(rows, lat, lon, type_bien, surface, maintenant_ms, annees=2, ra
     # En ville dense (Paris : ~2 000 candidates à 1 km), la sélection de l'application ne voit
     # donc qu'une partie des ventes. Reproduit tel quel.
     lues = [x[3] for x in sorted(lues, key=lambda x: (x[0], x[1], x[2]))[:MAX_ROWS]]
+    # 2.27.0 : seconde lecture, ventes du même immeuble (≤ memeImmeubleM) hors de la bande de surface
+    im = F["memeImmeubleM"]
+    i_lat, i_lon = im / 111320, im / (111320 * math.cos(lat * math.pi / 180))
+    imm = [(r["lat"], r["lon"], i, r) for i, r in enumerate(rows) if r["lat"] is not None and r["lon"] is not None
+           and lat - i_lat <= r["lat"] <= lat + i_lat and lon - i_lon <= r["lon"] <= lon + i_lon
+           and r["t"] == t and r["d"] >= d_min and (r["s"] < s_min or r["s"] > s_max)]
+    imm = [x[3] for x in sorted(imm, key=lambda x: (x[0], x[1], x[2]))[:MAX_ROWS]]
     out = []
-    for r in lues:
+    for r, est_imm in [(r, False) for r in lues] + [(r, True) for r in imm]:
         dist = _hav(lat, lon, r["lat"], r["lon"])
-        if dist > rayon:
+        if dist > rayon or (est_imm and dist > im):
             continue
         out.append({"valeurfonc": r["p"], "sbati": r["s"], "nombre_pieces_principales": r["r"],
                     "datemut": (EPOCH + dt.timedelta(days=r["d"])).isoformat(),
@@ -294,7 +333,7 @@ def _med_haute(values):
 
 
 # JS : _autoFilterDvfComps — seuils automatiques (aucun réglage de l'expert), puis plafond de 12 cochées
-def filtrer(arr, surface_bien, f, iris, maintenant_ms):
+def filtrer(arr, surface_bien, f, iris, maintenant_ms, label=None):
     sel = lambda i: "" if f.get(i) is None else str(f.get(i))
     dense = _dense(arr, F["denseDistM"])
     hyper = _dense(arr, F["hyperDenseDistM"])
@@ -311,12 +350,15 @@ def filtrer(arr, surface_bien, f, iris, maintenant_ms):
         return v / s if s > 0 else 0
     fences = _iqr([px(c) for c in arr], F["iqrK"])
     med = _med_haute([px(c) for c in arr])
+    voie = voie_sujet(label)
     for c in arr:
         raisons = []
         s = parse_float(c.get("sbati"))
         s = s if vrai(s) else 0
         p = px(c)
-        if surface_bien > 0 and s > 0 and abs(s - surface_bien) / surface_bien > band:
+        c["_rang"] = rang(c, voie)
+        # même immeuble : la surface n'écarte pas (le prix se ramène au m²)
+        if c["_rang"] < 2 and surface_bien > 0 and s > 0 and abs(s - surface_bien) / surface_bien > band:
             raisons.append("surface")
         if p > 0 and fences and not (fences["lo"] <= p <= fences["hi"]) and not (med > 0 and abs(p - med) / med <= F["iqrMinRelDev"]):
             raisons.append("€/m²")
@@ -341,7 +383,7 @@ def filtrer(arr, surface_bien, f, iris, maintenant_ms):
     for c in arr:
         _quartier(c, iris)
         c["_compScore"] = pertinence(c, surface_bien, is_app, maintenant_ms)
-    retenues = sorted([c for c in arr if c["_selected"]], key=lambda c: -(c["_compScore"] or 0))
+    retenues = sorted([c for c in arr if c["_selected"]], key=lambda c: (-(c.get("_rang") or 0), -(c["_compScore"] or 0)))
     for c in retenues[F["maxKeep"]:]:
         c.update(_selected=False, _exclByRelevance=True, _exclReasons=[f"au-delà des {F['maxKeep']} plus pertinentes"])
     return arr

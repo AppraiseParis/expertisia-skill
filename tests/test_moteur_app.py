@@ -8,6 +8,8 @@ Trois bancs, tous figés (horloge comprise) :
 - le choix des ventes sur les lignes DVF de ce même secteur : la route de la base interne, puis
   le filtre et le plafond de l'écran, comparés à la sortie du code JavaScript sur les mêmes lignes.
 """
+import datetime as dt
+import time
 import json
 import os
 import sys
@@ -256,3 +258,23 @@ class AutresBiens(unittest.TestCase):
         self.assertEqual(v("bureaux DCF principal")["methodes"][0]["nom"], "Actualisation des flux")
         self.assertEqual(v("bureaux bail à construction")["methodes"][0]["nom"],
                          "Actualisation des revenus (bail à construction)")
+
+
+class TestMemeImmeuble(unittest.TestCase):
+    """Application 2.27.0 : ventes du même immeuble, puis de la même voie, en tête des comparables."""
+
+    def test_meme_immeuble_retenu_malgre_la_surface(self):
+        from moteur_app import selection as S
+        maintenant = time.time() * 1000
+        recente = dt.date.fromtimestamp(time.time() - 90 * 86400).isoformat()
+        v = lambda adr, s, p, d: {"l_adresse": adr, "sbati": s, "valeurfonc": p, "_distanceM": d,
+                                  "datemut": recente, "codtypbien": "121"}
+        imm = [v("IMP SAINT SEBASTIEN", 50, 499800, 25), v("IMP SAINT SEBASTIEN", 19, 167910, 25)]
+        voie = v("IMP SAINT SEBASTIEN", 72, 720000, 60)
+        autres = [v("BD RICHARD LENOIR", 75, 800000 + k * 10000, 62 + k) for k in range(20)]
+        tout = autres + [voie] + imm
+        S.filtrer(tout, 75.2, {"expBienType": "appartement"}, None, maintenant,
+                  label="8 Impasse Saint-Sébastien 75011 Paris")
+        self.assertTrue(all(c["_selected"] for c in imm))
+        self.assertTrue(voie["_selected"])
+        self.assertEqual(sum(1 for c in tout if c["_selected"]), S.F["maxKeep"])
