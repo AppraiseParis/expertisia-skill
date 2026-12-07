@@ -177,14 +177,19 @@ def moteur_application(a, dos, bien, pub, date_valeur):
     cache = os.path.join(a.sortie, "dvf-application.json")
     if fournis:
         lignes = D.lire([absolu(c) for c in fournis])
-    elif fich or os.path.exists(cache):
+    elif fich or (os.path.exists(cache) and os.path.getsize(cache) > 2):   # un cache vide ne se relit pas
         with open(absolu(fich) if fich else cache, encoding="utf-8") as f:
             lignes = json.load(f)
     elif not a.hors_ligne and bien["type"] not in PONT.TYPES_DEDIES and SEL.dans_base_interne(bien["lat"], bien["lon"]):
         an = dt.date.today().year
         lignes = D.charger(annees=range(an - 2, an + 1), lat=bien["lat"], lon=bien["lon"], rayon=1000)
-        with open(cache, "w", encoding="utf-8") as f:
-            json.dump(lignes, f, ensure_ascii=False)
+        if lignes:
+            with open(cache, "w", encoding="utf-8") as f:
+                json.dump(lignes, f, ensure_ascii=False)
+        else:
+            # Ni l'API ni les fichiers : le moteur passe à l'API du Cerema, moins fournie. On le dit.
+            print("ATTENTION : ventes DVF de Paris inaccessibles. Le calcul repose sur l'API du Cerema, avec "
+                  "moins de ventes ; relancez quand le réseau répond, ou fournissez `dvf_fichiers`.", file=sys.stderr)
     else:
         lignes = None
     try:
