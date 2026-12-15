@@ -21,28 +21,26 @@ Les experts immobiliers, les notaires et les fiscalistes qui signent leurs rappo
 
 ## Installation
 
-Le dépôt est privé : il faut y avoir accès et que `git` sache s'identifier sur GitHub (`gh auth login` puis `gh auth setup-git`).
+**En une ligne de commande** (macOS, Linux), dans `~/.claude/skills/` :
 
-**Claude Code, ce skill seul.** Dans une session :
+```bash
+curl -fsSL https://raw.githubusercontent.com/AppraiseParis/immo-skills/main/installer.sh | bash -s -- expertisia
+```
+
+Sans `-s -- expertisia`, la commande installe les trois skills (renta, avm, expertisia). Sous Windows, dans PowerShell :
+
+```powershell
+$env:IMMO_SKILLS="expertisia"; irm https://raw.githubusercontent.com/AppraiseParis/immo-skills/main/installer.ps1 | iex
+```
+
+Aucun compte GitHub n'est nécessaire. Relancer la même commande met le skill à jour sans toucher à vos fichiers propres (barème, modèle, marque, sources).
+
+**Claude Code, par la marketplace de plugins.** Dans une session :
 
 ```
 /plugin marketplace add AppraiseParis/immo-skills
 /plugin install expertisia@immo-skills
 ```
-
-**Claude Code, les trois skills d'un coup**, copiés dans `~/.claude/skills/` (macOS, Linux) :
-
-```bash
-gh api repos/AppraiseParis/immo-skills/contents/installer.sh -H "Accept: application/vnd.github.raw" | bash
-```
-
-Sous Windows, dans PowerShell :
-
-```powershell
-gh api repos/AppraiseParis/immo-skills/contents/installer.ps1 -H "Accept: application/vnd.github.raw" | Out-String | Invoke-Expression
-```
-
-Relancer la même commande met les skills à jour sans toucher à vos fichiers propres (barème, modèle, marque, sources).
 
 **Claude (application web ou de bureau) et ChatGPT.** Ces plateformes n'ont pas d'installation en une commande. Téléchargez `expertisia.zip` dans la dernière [release](https://github.com/AppraiseParis/expertisia-skill/releases) (ou produisez-le avec `bash outils/empaqueter.sh`), puis ajoutez-le dans Réglages, Capacités, Skills. ChatGPT lit le même format `SKILL.md` et importe le même `.zip`.
 
