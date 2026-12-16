@@ -25,7 +25,7 @@ def comparables(comps):
              "surface": s, "pieces": c.get("nombre_pieces_principales"), "prix": prix, "prix_m2": pm2,
              "prix_m2_indexe": round(idx) if idx else pm2, "distance_m": c.get("_distanceM"),
              "lat": c.get("_lat"), "lon": c.get("_lon"), "code_commune": ((c.get("l_idpar") or [""])[0][:5] or (c.get("l_codinsee") or [""])[0]),
-             "score": c.get("_compScore"), "motif": REL.get(rel, "")}
+             "score": c.get("_compScore"), "motif": {2: "même immeuble, ", 1: "même voie, "}.get(c.get("_rang"), "") + REL.get(rel, "")}
         if c.get("_selected"):
             ret.append(v)
         else:
