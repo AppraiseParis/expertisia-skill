@@ -1,0 +1,70 @@
+{#- Feuille du rapport d'expertise : copie conforme de _rapportCss("a4") (app.html, Expertisia),
+    telle que l'appli l'insère dans le document exporté. Seuls changent : l'adresse des polices
+    (livrées avec le skill, dossier themes/polices) et, en fin de feuille, les surcharges de la marque
+    (même rôle que la charte du cabinet dans l'appli : couleur des titres, police, taille). -#}
+@font-face{font-family:'Fraunces';font-style:normal;font-weight:600 700;font-display:swap;src:url({{ polices }}/fraunces-latin.woff2) format('woff2');}@font-face{font-family:'Fraunces';font-style:normal;font-weight:600 700;font-display:swap;src:url({{ polices }}/fraunces-latin-ext.woff2) format('woff2');}@font-face{font-family:'Instrument Sans';font-style:normal;font-weight:400 700;font-display:swap;src:url({{ polices }}/instrument-sans-latin.woff2) format('woff2');}@font-face{font-family:'Instrument Sans';font-style:normal;font-weight:400 700;font-display:swap;src:url({{ polices }}/instrument-sans-latin-ext.woff2) format('woff2');}
+@page { size: A4; margin: 22mm 20mm 24mm 20mm; }
+:root { --encre:#18212B; --texte:#2B3540; --sec:#55606B; --filet:#E6E1D6; --fond:#F4F0E6; --accent:#1F3A5F; --surligneur:#FFE58A;
+  /* jetons de l'outil repris par des styles en ligne des sections : définis ici, sinon le rapport
+     (document autonome, hors de la feuille de l'outil) les ignorait */
+  --c-muted-soft:#55606B; --c-muted:#55606B; --c-surface-strong:#E6E1D6; --c-primary:var(--accent); --c-ink:#18212B; --c-body:#2B3540; --c-hairline:#E6E1D6; --c-positive:#047857; --c-negative:#b91c1c; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: "Instrument Sans", "Helvetica Neue", Arial, sans-serif; font-size: 10.5pt; line-height: 1.55; color: var(--texte); max-width: 210mm; margin: 0 auto; padding: 20mm; }
+p { margin: 0 0 7pt; }
+strong, b { color: var(--encre); }
+a { color: var(--accent); }
+.projet-filigrane { position: fixed; top: 42%; left: 0; right: 0; text-align: center; font-family: "Fraunces", Georgia, "Times New Roman", serif; font-size: 64pt; font-weight: 700; letter-spacing: .12em; color: rgba(139, 0, 0, .09); transform: rotate(-28deg); pointer-events: none; z-index: 0; }
+.projet-bandeau { border: 1.5pt solid #8b0000; color: #8b0000; background: #fff5f5; padding: 8pt 12pt; margin: 0 0 14pt; font-size: 9.5pt; line-height: 1.5; }
+h1 { font-family: "Fraunces", Georgia, "Times New Roman", serif; font-weight: 600; font-size: 23pt; line-height: 1.22; letter-spacing: -.01em; color: var(--encre); text-align: left; margin: 30pt 0 18pt; border: 0; padding: 0; }
+h2 { font-family: "Fraunces", Georgia, "Times New Roman", serif; font-weight: 600; font-size: 14pt; line-height: 1.3; margin: 26pt 0 9pt; color: var(--accent); border: 0; border-bottom: .75pt solid var(--filet); padding: 0 0 5pt; text-transform: none; }
+h3 { font-size: 10.5pt; font-weight: 700; margin: 15pt 0 5pt; color: var(--encre); text-decoration: none; }
+.cover { text-align: left; page-break-after: always; min-height: 88vh; display: flex; flex-direction: column; justify-content: space-between; gap: 16pt; border-top: 3pt solid var(--encre); padding-top: 14pt; }
+.cover .expert { margin-top: 0; font-size: 9.5pt; line-height: 1.7; color: var(--sec); }
+.cover .expert strong { font-size: 11.5pt; }
+.cover .date { text-align: left; margin-top: 30pt; font-size: 10pt; color: var(--sec); border-top: .75pt solid var(--filet); padding-top: 8pt; }
+.cover p { margin: 0 0 4pt; }
+.sommaire { page-break-after: always; }
+.sommaire table { width: 100%; margin: 14pt 0; border-collapse: collapse; }
+.sommaire td { padding: 5pt 0; border-bottom: .75pt dotted var(--filet); }
+.sommaire td:last-child { text-align: right; color: var(--sec); }
+table.data { width: 100%; border-collapse: collapse; margin: 8pt 0 12pt; font-size: 9.5pt; }
+table.data th, table.data td { border: 0; border-bottom: .75pt solid var(--filet); padding: 5pt 8pt; text-align: left; vertical-align: top; }
+table.data tr:first-child th, table.data tr:first-child td { border-top: .75pt solid var(--filet); }
+table.data th { background: var(--fond); color: var(--encre); font-weight: 600; }
+.valeur-box, .value-box { border: 1.5pt solid var(--encre); padding: 16pt 18pt; text-align: center; margin: 20pt 0; background: #fff; }
+.valeur-box .montant, .value-box .amount { display: inline-block; font-family: "Fraunces", Georgia, "Times New Roman", serif; font-size: 26pt; font-weight: 700; color: var(--encre); padding: 0 6pt; background: linear-gradient(transparent 56%, var(--surligneur) 56%, var(--surligneur) 92%, transparent 92%); }
+.valeur-box .fourchette { font-size: 9.5pt; color: var(--sec); margin-top: 8pt; }
+.reserves { font-style: normal; font-size: 9.5pt; color: var(--sec); margin-top: 10pt; border-left: 2pt solid var(--filet); padding-left: 9pt; }
+.fiabilite { display: inline-block; padding: 2pt 8pt; border-radius: 2pt; font-weight: 600; font-size: 9pt; }
+.cert { font-size: 9.5pt; line-height: 1.6; margin-top: 18pt; }
+.footer { font-size: 8pt; color: var(--sec); text-align: center; margin-top: 36pt; border-top: .75pt solid var(--filet); padding-top: 8pt; }
+img { max-width: 100%; }
+/* Pagination : titres jamais orphelins ; lignes de tableau non coupées + en-tête répété ; boîte de valeur et images entières. */
+h2, h3 { page-break-after: avoid; break-after: avoid; }
+table.data { page-break-inside: auto; }
+table.data tr { page-break-inside: avoid; break-inside: avoid; }
+table.data thead { display: table-header-group; }
+.valeur-box, .value-box, .cert, img { page-break-inside: avoid; break-inside: avoid; }
+/* À l'impression, la marge vient de @page : le corps ne rajoute pas la sienne (elle la doublait). */
+@media print { body { padding: 0; max-width: none; } }
+/* À l'écran (page partagée, aperçu) : une feuille posée sur du papier, la page de garde compactée. */
+@media screen {
+  html { background: #FBF9F4; }
+  body { background: #fff; border: 1px solid var(--filet); box-shadow: 0 6px 28px rgba(24,33,43,.08); border-radius: 6px; margin: 24px auto; }
+  .cover { min-height: auto; page-break-after: avoid; padding-bottom: 18pt; }
+  .cover .date { margin-top: 16pt; }
+  .sommaire { page-break-after: avoid; }
+}
+
+{%- if charte.couleur_titres %}
+:root { --accent: {{ charte.couleur_titres }}; }
+{%- endif %}
+{%- if charte.police %}
+body { font-family: {{ charte.police }}; }
+{%- endif %}
+{%- if charte.taille_pt %}
+body { font-size: {{ charte.taille_pt }}pt; }
+{%- endif %}
+{%- if charte.css %}
+{{ charte.css }}
+{%- endif %}

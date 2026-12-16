@@ -1,0 +1,8 @@
+{#- III — Pièces et documents : SEC.pieces() et docsList (app.html). -#}
+<!-- II — DOCUMENTS -->
+<h2>{{ s.romain }}PIÈCES ET DOCUMENTS</h2>
+{% if not s.fichiers %}<p>Aucun document fourni</p>
+{%- else %}<p style="margin:2pt 0 4pt;"><strong>Fichiers reçus</strong> <span style="color:#5b6068;">({{ s.fichiers|length }})</span></p>
+<ul style="margin:0; padding-left:18pt; color:#555; font-size:9.5pt;">{% for f in s.fichiers %}<li><strong>P{{ loop.index }}</strong> — {{ f }}</li>{% endfor %}</ul>
+{%- endif %}
+{% if s.manquantes %}<p style="margin:8pt 0 0; font-size:9.5pt; color:#5b6068;">Non communiquées : {{ s.manquantes }}.</p>{% endif %}

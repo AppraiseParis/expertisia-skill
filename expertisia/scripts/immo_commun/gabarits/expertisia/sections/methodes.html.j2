@@ -1,0 +1,44 @@
+{#- IX — Estimation : SEC.methodes() (charte, logement), _methIntro(), _pieceCtrl, le tableau
+    « Ajustements appliqués » et la synthèse pondérée (app.html). -#}
+{%- set boite = "border:1px solid #e5e7eb; border-radius:7px; padding:9px 13px 11px; margin:9px 0; page-break-inside:avoid;" -%}
+{%- set intro = "font-size:10pt; color:#555; font-style:italic; margin:0 0 7px; border-left:3px solid var(--c-surface-strong); padding-left:9px;" -%}
+<!-- MÉTHODES -->
+<h2>{{ s.romain }}ESTIMATION</h2>
+<div style="{{ boite }}">
+<h3 style="margin-top:0;">Méthode par comparaison</h3>
+<p style="{{ intro }}">Valeur déduite des prix au m² de ventes comparables, ajustés aux différences du bien.</p>
+{% for d in s.comparaison.detail %}<p>{{ d|safe }}</p>{% endfor %}
+<p><strong>Valeur de marché brute : {{ s.comparaison.brute }}</strong></p>
+<p style="font-size:10.5pt; color:#555; margin:2pt 0 0;">Les ajustements qualitatifs (état, étage, vue, DPE, localisation, occupation…) sont appliqués sur cette base brute et détaillés dans le tableau « Ajustements appliqués » ci-après — ils ne sont pas répétés ici pour éviter tout double compte.</p>
+</div>
+<div style="{{ boite }}">
+<h3 style="margin-top:0;">Méthode par capitalisation du revenu</h3>
+<p style="{{ intro }}">Valeur = loyer net annuel divisé par un taux de capitalisation de marché.</p>
+{% for d in s.capitalisation.detail %}<p>{{ d|safe }}</p>{% endfor %}
+<p><strong>Valeur par capitalisation : {{ s.capitalisation.valeur or "données insuffisantes" }}</strong></p>
+</div>
+{% for m in s.autres %}<div style="{{ boite }}"><h3 style="margin-top:0;">{{ m.titre }}</h3>
+{% if m.intro %}<p style="{{ intro }}">{{ m.intro }}</p>{% endif %}
+{% for d in m.detail %}<p>{{ d|safe }}</p>{% endfor %}
+{% if m.valeur %}<p><strong>{{ m.valeur_libelle }} : {{ m.valeur }}</strong></p>{% endif %}</div>
+{% endfor %}
+{%- if s.piece %}<div style="{{ boite }}"><h3 style="margin-top:0;">Contrôle par la pièce principale</h3>
+<p style="{{ intro }}">Seconde lecture, non retenue dans la valeur : elle sert de correctif à la méthode par la surface. Est pièce principale toute pièce d'au moins 9 m², éclairable et chauffable, utile à une habitation normale — cuisine, entrée, salle de bains, W.-C., débarras, lingerie et office en sont exclus.</p>
+{% for d in s.piece.plan %}<p style="color:#5b6068;">{{ d }}</p>
+{% endfor -%}
+<p>Surface de référence {{ s.piece.ref }} m²/pièce ({{ s.piece.nb }} pièces) × {{ s.piece.prix_m2 }} €/m² = <strong>{{ s.piece.par_piece }}</strong> la pièce principale</p>
+<p>{{ s.piece.par_piece }} × {{ s.piece.nb }} = <strong>{{ s.piece.valeur }}</strong> — contre {{ s.piece.surface }} par la surface</p>
+<p class="reserves">{{ s.piece.lecture }}</p></div>
+{% endif %}
+{% if s.ajustements %}
+<h3>Ajustements appliqués (méthode par comparaison)</h3>
+<p style="font-size:10.5pt;color:#444;margin:2pt 0 6pt;">Source unique : grille de décotes / surcotes. « Donnée objective » = déduit des caractéristiques factuelles (état, étage, vue, DPE, localisation, occupation, droit) et appliqué par défaut ; « Appréciation expert » = validé par l'expert. Le % net est celui retenu après amortissement des facteurs corrélés (non-cumul). « Relevé sur pièce » = mesuré sur un document communiqué (plan, diagnostic), vérifiable en rouvrant la pièce. L'impact en euros est calculé sur la valeur brute avant ajustements ; lorsque le plafond d'une famille s'applique, la somme des lignes peut excéder l'effet réellement retenu.</p>
+<table class="data"><thead><tr><th>Facteur</th><th>Source</th><th>Ajust. net</th><th style="white-space:nowrap;">Impact (€)</th><th>Justification</th></tr></thead><tbody>{% for a in s.ajustements %}<tr><td>{{ a[0] }}</td><td>{{ a[1] }}</td><td style="white-space:nowrap;">{{ a[2]|safe }}</td><td style="white-space:nowrap; text-align:right;">{{ a[3] }}</td><td>{{ a[4] }}</td></tr>{% endfor %}</tbody></table>
+{% if s.non_cumul %}<p style="font-size:10.5pt;color:#444;font-style:italic;margin:4pt 0 8pt;">Non-cumul des facteurs corrélés (calcul déterministe — le plus sévère par cluster à 100 %, les suivants amortis 50 / 30 %) : {{ s.non_cumul }}</p>{% endif %}
+{%- endif %}
+<h3>Synthèse pondérée (Charte §III.2)</h3>
+<p>Pondération retenue — moyenne pondérée des méthodes applicables{% if s.profil %} (profil : {{ s.profil }}){% endif %} :</p>
+<ul style="margin:2pt 0 8pt 18pt; padding:0;">{% for m in s.ponderation %}<li>{{ m[0] }} : {{ m[1] }} × {{ m[2] }} %</li>{% endfor %}</ul>
+{% if s.divergence %}<p class="reserves">⚠ {{ s.divergence }}</p>{% endif %}
+{% if s.note_juridique %}<p><strong>Droit évalué ({{ s.droit }})</strong> : {{ s.note_juridique }}</p>{% endif %}
+{% if s.deductions %}<p>Travaux déduits : −{{ s.deductions }}</p>{% endif %}

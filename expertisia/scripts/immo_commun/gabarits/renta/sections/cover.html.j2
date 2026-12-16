@@ -1,0 +1,11 @@
+{#- Page de garde : SEC.cover() ; la marque tient lieu de _riMarqueDoc(). -#}
+<div class="cover">
+        <div class="brand">{% if expert.logo %}<img src="{{ expert.logo }}" alt="" style="max-height:38px; max-width:160px;">{% else %}<span class="logo"></span>{% endif %}<h1>{{ expert.marque or "Rapport" }}</h1></div>
+        <div style="flex:1;"></div>
+        <div>
+          <div class="doc-title">Rapport d'investissement</div>
+          <div class="doc-addr">{{ cover.adresse }}</div>
+          <div class="doc-sub">{{ cover.ville }}</div>
+        </div>
+        <div class="date">{{ cover.date }}</div>
+      </div>

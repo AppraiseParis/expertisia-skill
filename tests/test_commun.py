@@ -13,6 +13,7 @@ from immo_commun import bareme as B  # noqa: E402
 from immo_commun import donnees as DP  # noqa: E402
 from immo_commun import dvf as D  # noqa: E402
 from immo_commun import rapport as R  # noqa: E402
+from immo_commun import rapport_html as H  # noqa: E402
 from immo_commun import selection as S  # noqa: E402
 
 BAREME = {
@@ -607,12 +608,149 @@ class TestRapport(unittest.TestCase):
                "sections": {"a": {"titre": "A", "blocs": [{"type": "texte", "texte": "Bonjour − test"},
                                                          {"type": "tableau", "colonnes": ["x"], "lignes": [["1"]]}]}}}
         modele = {"sections": [{"id": "b", "titre": "B", "fixe": ["Réserve recopiée"]}]}
-        R.pdf(rap, modele, {"nom": "Cabinet"}, os.path.join(tmp, "r.pdf"))
+        _, moteur = R.pdf(rap, modele, {"nom": "Cabinet"}, os.path.join(tmp, "r.pdf"))
+        self.assertIn(moteur, ("weasyprint", "chromium", "reportlab"))
         R.xlsx(rap, modele, {"nom": "Cabinet"}, os.path.join(tmp, "r.xlsx"))
         self.assertGreater(os.path.getsize(os.path.join(tmp, "r.pdf")), 1000)
         ordre = [s["id"] for s in R.ordonner(rap, modele)]
         self.assertEqual(ordre, ["b", "a"], "une rubrique hors modèle est ajoutée, jamais perdue")
 
+    def test_reportlab_en_repli(self):
+        tmp = tempfile.mkdtemp()
+        rap = {"titre": "Test", "sections": {"a": {"titre": "A", "blocs": [{"type": "texte", "texte": "Bonjour"}]}}}
+        sortie = os.path.join(tmp, "r.pdf")
+        avant = dict(H.MOTEURS)
+        H.MOTEURS.clear()
+        try:
+            _, moteur = R.pdf(rap, {}, {"nom": "Cabinet"}, sortie)
+        finally:
+            H.MOTEURS.update(avant)
+        self.assertEqual(moteur, "reportlab")
+        self.assertGreater(os.path.getsize(sortie), 1000)
+
+
+class TestRapportHtml(unittest.TestCase):
+    RAP = {"titre": "Avis", "sous_titre": "1 rue X", "reference": "R-1", "date": "04/12/2026",
+           "valeur": {"libelle": "Valeur", "retenue": 708000, "bas": 651000, "haut": 765000, "prix_m2": 11346},
+           "sections": {"a": {"titre": "A", "blocs": [
+               {"type": "texte", "texte": "<b>Gras</b> et <script>x</script>"},
+               {"type": "cles", "paires": [["Clé", "Valeur"]]},
+               {"type": "tableau", "colonnes": ["n", "€/m²"], "lignes": [["1", "9 985 €/m²"]], "note": "Note"}]},
+               "annexe_x": {"titre": "Annexe", "blocs": [{"type": "liste", "elements": ["un"]}]}}}
+
+    def test_themes(self):
+        for theme in H.THEMES:
+            doc = H.document(self.RAP, {"pied_de_page": "{marque.nom} — {marque.absente}"}, {"nom": "Cabinet X"}, theme)
+            self.assertIn("708 000 €", doc)
+            self.assertIn("<b>Gras</b>", doc)
+            self.assertNotIn("<script>", doc, "le texte est échappé, hormis les balises de mise en forme")
+            self.assertIn('content: "Cabinet X"', doc, "une mention absente de la marque disparaît du pied")
+            self.assertIn('class="num"', doc)
+        self.assertIn("Fraunces", H.document(self.RAP, {}, {}, "expertisia"))
+        self.assertIn(H.theme_par_defaut(), H.THEMES)
+
+    def test_marque_par_dessus_le_theme(self):
+        tmp = tempfile.mkdtemp()
+        css = os.path.join(tmp, "perso.css")
+        with open(css, "w", encoding="utf-8") as f:
+            f.write(".perso-test { color: red; }")
+        marque = {"nom": "Agence", "couleur_principale": "#123456", "police": "Ma Police", "css": css,
+                  "siret": "000", "carte_professionnelle": "CPI 1",
+                  "assurance": {"compagnie": "Assureur", "numero_police": "42", "garantie": "1 M€"}}
+        doc = H.document(self.RAP, {}, marque, "avm")
+        self.assertIn("--accent: #123456", doc)
+        self.assertIn('"Ma Police"', doc)
+        self.assertLess(doc.index("--accent: #4f46e5"), doc.index("--accent: #123456"), "la marque vient après le thème")
+        self.assertLess(doc.index("--accent: #123456"), doc.index(".perso-test"), "la feuille de l'utilisateur vient en dernier")
+        self.assertIn("Assurance RCP : Assureur, police n° 42 (1 M€)", doc)
+        self.assertIn("SIRET 000", doc)
+
+    def test_recherche_du_profil(self):
+        tmp = tempfile.mkdtemp()
+        profil, env, opt = (os.path.join(tmp, n) for n in ("profil.yaml", "env.yaml", "opt.yaml"))
+        for chemin, nom in ((profil, "profil"), (env, "env"), (opt, "opt")):
+            with open(chemin, "w", encoding="utf-8") as f:
+                f.write(f"nom: {nom}\nlogo: logo.png\nassurance:\n  logo: assureur.png\n")
+        ancien_profil, ancien_env = R.PROFIL, os.environ.pop("IMMO_MARQUE", None)
+        R.PROFIL = R.Path(profil)
+        try:
+            self.assertEqual(R.charger_marque()["nom"], "profil")
+            os.environ["IMMO_MARQUE"] = env
+            self.assertEqual(R.charger_marque()["nom"], "env")
+            m = R.charger_marque(opt)
+            self.assertEqual(m["nom"], "opt")
+            self.assertEqual(m["logo"], os.path.join(tmp, "logo.png"), "chemins lus depuis le dossier du fichier")
+            self.assertEqual(m["assurance"]["logo"], os.path.join(tmp, "assureur.png"))
+            R.PROFIL = R.Path(os.path.join(tmp, "absent.yaml"))
+            del os.environ["IMMO_MARQUE"]
+            self.assertEqual(R.charger_marque(), {})
+        finally:
+            R.PROFIL = ancien_profil
+            os.environ.pop("IMMO_MARQUE", None)
+            if ancien_env is not None:
+                os.environ["IMMO_MARQUE"] = ancien_env
+
+
+class TestFormatAppli(unittest.TestCase):
+    """Mise en page au format de l'export des applis : formats recopiés et gabarits qui se rendent."""
+
+    def test_formats_de_l_appli(self):
+        from immo_commun import app_format as AF
+        self.assertEqual(AF.fmtE(551735), "551\u202f735 €")
+        self.assertEqual(AF.nombre_en_lettres(551735), "cinq cent cinquante et un mille sept cent trente-cinq")
+        self.assertEqual(AF.date_longue("2026-10-15"), "15 octobre 2026")
+        cles, romains = AF.numeroter({"cover", "mission", "bases_valeur", "identification", "conclusion", "footer"}, "avis")
+        self.assertEqual(romains["conclusion"], "IV) ")
+
+    def test_bloc_expert_repris_du_profil(self):
+        """Page de garde : avec un profil, ses données (comme state.profilCabinet dans l'appli) ; sans
+        profil, le repère à compléter et rien d'autre."""
+        from immo_commun import rapport_app as RA
+        m = {"nom": "Cabinet X", "adresse": "1 rue A, 75001 Paris", "siret": "123", "email": "a@x.fr", "telephone": "01",
+             "qualification": "Agrément Y", "assurance": {"compagnie": "Assureur Z", "numero_police": "42"},
+             "signataire": {"nom": "Jeanne Martin", "titre": "Expert près la cour d'appel"}}
+        e = RA.bloc_expert(m)
+        self.assertEqual((e["cabinet"], e["nom"], e["qualite"], e["adresse"]),
+                         ("Cabinet X", "Jeanne Martin", "Expert près la cour d'appel", "1 rue A, 75001 Paris"))
+        self.assertEqual(e["qualifications"], "Assurance RC professionnelle : Assureur Z, contrat n° 42 · Agrément Y")
+        self.assertEqual(e["mentions"], "SIRET 123 · 01 · a@x.fr")
+        vide = RA.bloc_expert({})
+        self.assertTrue(vide["nom"].startswith("[Nom de l'expert"))
+        self.assertEqual((vide["qualifications"], vide["adresse"], vide["mentions"]), ("", "", ""))
+
+    def test_gabarit_avis_se_rend(self):
+        from immo_commun import rapport_app as RA
+        app = {"gabarit": "expertisia", "titre_document": "t", "sections": [
+            {"cle": "conclusion", "romain": "I) ", "methode_html": "", "valeur_terme": "valeur vénale", "valeur": "100\u202f000 €",
+             "en_lettres": "cent mille", "prix_m2": "1\u202f000 €/m²", "bas": "90\u202f000 €", "haut": "110\u202f000 €",
+             "vente_forcee": None, "viager": None, "situations": []}]}
+        h = RA.document(app, {})
+        self.assertIn('class="valeur-box"', h)
+        self.assertIn("I) CONCLUSION", h)
+        self.assertNotIn("__POLICES__", h)
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDvfRepliFichiers(unittest.TestCase):
+    """API tabulaire muette : les fichiers geo-dvf prennent le relais (07/12/2026)."""
+
+    def test_repli_sur_les_fichiers(self):
+        import io
+        from unittest import mock
+        from immo_commun import dvf as D
+        entete = "id_mutation,nature_mutation,latitude,longitude,valeur_fonciere\n"
+        dedans = f"m1,Vente,{LAT},{LON},100000\n"
+        dehors = f"m2,Vente,{LAT + 1},{LON},100000\n"
+
+        def ouvrir(req, timeout=None):
+            return io.BytesIO((entete + dedans + dehors).encode())
+
+        with mock.patch.object(D, "ressources_par_annee", return_value={2025: ["r"]}), \
+                mock.patch.object(D, "interroger_ressource", side_effect=OSError("reset")), \
+                mock.patch.object(D, "communes_du_carre", return_value=["75111"]), \
+                mock.patch.object(D.urllib.request, "urlopen", side_effect=ouvrir):
+            lignes = D.charger(annees=[2025], lat=LAT, lon=LON, rayon=1000)
+        self.assertEqual([l["id_mutation"] for l in lignes], ["m1"])

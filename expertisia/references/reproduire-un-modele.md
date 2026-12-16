@@ -22,10 +22,11 @@ mêmes réserves. Les chiffres, eux, viendront toujours du calcul.
 - `pied_de_page`, `numerotation`, `couverture.titre` : comme dans l'original.
 - Une rubrique calculée que le professionnel ne veut pas voir : `masquer: true`.
 
-`modeles/ma-marque.yaml` porte l'identité, sur le patron de `modeles/marque-exemple.yaml` :
-nom, adresse, téléphone, e-mail, site, mentions légales (SIRET, RCP, carte T…), couleurs
-(relevez-les sur le document : titres, bandeaux), signataire. Demandez le logo en image
-séparée si vous ne pouvez pas l'extraire proprement.
+L'identité (nom, adresse, numéros, assurance, logo, couleurs, signataire) va dans le profil
+enregistré `~/.config/immo-skills/marque.yaml`, voir `references/profil.md`. Relevez les couleurs
+sur le document (titres, bandeaux) et demandez le logo en image séparée si vous ne pouvez pas
+l'extraire proprement. Pour une identité propre à un client ou à une enseigne, écrivez plutôt un
+fichier à part et passez-le avec `--marque`.
 
 ## Ce que vous ne reprenez pas
 

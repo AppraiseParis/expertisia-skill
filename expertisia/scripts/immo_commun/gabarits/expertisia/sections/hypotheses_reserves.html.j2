@@ -1,0 +1,7 @@
+{#- Hypothèses et réserves : SEC.hypotheses_reserves(), _reservesConditionnelles() et _respBlock
+    (app.html). -#}
+<h2>Hypothèses et réserves</h2>
+{% if s.conditionnelles %}<ul class="reserves" style="margin:0 0 8pt; padding-left:16pt;">{% for r in s.conditionnelles %}<li>{{ r|safe }}</li>{% endfor %}</ul>{% endif %}
+<p class="reserves">{{ s.documents_html|safe }}</p>{% if s.hypotheses %}<h3>{{ s.hypotheses_titre }}</h3><p class="reserves">{{ s.hypotheses }}</p>{% endif %}{% if s.limitations %}<h3>Limitations & réserves complémentaires</h3><p class="reserves">{{ s.limitations }}</p>{% endif %}
+<h3>Limites de responsabilité et réserves</h3>
+<ul style="font-size:10pt;">{% for r in s.responsabilite %}<li>{{ r }}</li>{% endfor %}</ul>

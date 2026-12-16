@@ -1,0 +1,5 @@
+{#- Pied du document : SEC.footer() (app.html). -#}
+<div class="footer">
+  Rapport généré le {{ s.date }}{% if expert.marque %} — {{ expert.marque }}{% endif %}<br>
+  Les données de marché proviennent des sources publiques : {{ s.sources }}.
+</div>

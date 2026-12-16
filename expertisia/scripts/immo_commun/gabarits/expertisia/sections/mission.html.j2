@@ -1,0 +1,10 @@
+{#- I — Mission : SEC.mission() (app.html). -#}
+<!-- I — MISSION -->
+<h2>{{ s.romain }}MISSION</h2>
+<p>Le mandant a demandé de procéder à l'évaluation de la {{ s.valeur_terme }} du bien situé :</p>
+<p style="text-align:center; font-weight:bold;">{{ s.adresse }}</p>
+<p>{{ s.apres_visite }}</p>
+<table class="data">
+{%- with lignes = s.lignes %}{% include "expertisia/sections/_lignes.html.j2" %}{% endwith %}
+</table>
+<p class="reserves">Réserve : la qualification administrative prise en compte est celle exposée par le mandant. L'expert ne garantit pas l'exactitude des informations communiquées.</p>

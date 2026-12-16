@@ -1,0 +1,86 @@
+/* Thème Expertisia : celui du rapport que l'outil Expertisia exporte (direction « papier et
+   surligneur ») : encre sur papier, filets fins, titres en Fraunces, texte en Instrument Sans, la
+   valeur conclue surlignée. Polices sous licence SIL OFL, livrées avec le skill (dossier polices).
+   La marque de l'utilisateur (couleur_principale, couleur_secondaire, police, css) s'applique
+   par-dessus : voir « Personnaliser le rapport » dans le README. */
+@page {
+  size: A4;
+  margin: 22mm 20mm 24mm 20mm;
+}
+/* Le pied de page (texte du modèle et « page / total ») est ajouté par le générateur. */
+.pied { font-size: 7.5pt; color: #55606B; }
+:root {
+  --encre: #18212B; --texte: #2B3540; --sec: #55606B; --filet: #E6E1D6; --fond: #F4F0E6;
+  --accent: #1F3A5F; --surligneur: #FFE58A;
+  --corps: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  --titres: "Fraunces", Georgia, "Times New Roman", serif;
+  --taille: 10.5pt;
+}
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: var(--corps); font-size: var(--taille); line-height: 1.55; color: var(--texte); margin: 0; }
+p { margin: 0 0 7pt; }
+strong, b { color: var(--encre); }
+a { color: var(--accent); }
+h1 { font-family: var(--titres); font-weight: 600; font-size: 23pt; line-height: 1.22; letter-spacing: -.01em; color: var(--encre); margin: 30pt 0 18pt; }
+h2 { font-family: var(--titres); font-weight: 600; font-size: 14pt; line-height: 1.3; margin: 26pt 0 9pt; color: var(--accent); border-bottom: .75pt solid var(--filet); padding: 0 0 5pt; }
+h3 { font-size: 10.5pt; font-weight: 700; margin: 15pt 0 5pt; color: var(--encre); }
+ul { margin: 0 0 8pt; padding-left: 14pt; }
+li { margin: 0 0 3pt; }
+
+/* Page de garde */
+.cover { page: couverture; page-break-after: always; height: 247mm; display: flex; flex-direction: column; justify-content: space-between; gap: 16pt; border-top: 3pt solid var(--encre); padding-top: 14pt; box-sizing: border-box; }
+.cover .expert { font-size: 9.5pt; line-height: 1.7; color: var(--sec); }
+.cover .expert strong { font-size: 11.5pt; }
+.cover .expert img { max-height: 70px; max-width: 220px; margin-bottom: 8pt; }
+.cover h1 .sous-titre { display: block; }
+.cover .infos p { margin: 0 0 4pt; }
+.cover .date { font-size: 10pt; color: var(--sec); border-top: .75pt solid var(--filet); padding-top: 8pt; }
+.cover .valeur-box { margin: 0; }
+
+/* Sommaire */
+.sommaire { page-break-after: always; }
+.sommaire h2 { margin-top: 0; }
+.sommaire table { width: 100%; margin: 14pt 0; border-collapse: collapse; }
+.sommaire td { padding: 5pt 0; border-bottom: .75pt dotted var(--filet); }
+
+/* Tableaux */
+table.data { width: 100%; border-collapse: collapse; margin: 8pt 0 12pt; font-size: 9.5pt; }
+table.data th, table.data td { border-bottom: .75pt solid var(--filet); padding: 5pt 8pt; text-align: left; vertical-align: top; }
+table.data tr:first-child th, table.data tr:first-child td { border-top: .75pt solid var(--filet); }
+table.data th { background: var(--fond); color: var(--encre); font-weight: 600; }
+table.data.cles th { width: 42%; }
+table.data.dense { font-size: 8pt; }
+table.data.dense th, table.data.dense td { padding: 3pt 4pt; }
+table.data td.num, table.data th.num { text-align: right; white-space: nowrap; }
+/* Largeurs de colonnes données par le calcul : elles priment sur le contenu. */
+table.data.fixe { table-layout: fixed; }
+table.data td.date { white-space: nowrap; }
+table.data th.num { white-space: normal; }
+.note, .legende { font-size: 8.5pt; color: var(--sec); margin: -6pt 0 10pt; }
+
+/* Valeur */
+.valeur-box { border: 1.5pt solid var(--encre); padding: 16pt 18pt; text-align: center; margin: 20pt 0; background: #fff; }
+.valeur-box .libelle { font-weight: 600; color: var(--encre); margin-bottom: 6pt; }
+.valeur-box .montant { display: inline-block; font-family: var(--titres); font-size: 26pt; font-weight: 700; color: var(--encre); padding: 0 6pt; background: linear-gradient(transparent 56%, var(--surligneur) 56%, var(--surligneur) 92%, transparent 92%); }
+.valeur-box .fourchette { font-size: 9.5pt; color: var(--sec); margin-top: 8pt; }
+.valeur-box .mention { font-size: 8.5pt; color: var(--sec); margin-top: 4pt; }
+
+/* Réserves, extraits, signature, pied */
+.reserves { font-size: 9.5pt; color: var(--sec); border-left: 2pt solid var(--filet); padding-left: 9pt; }
+figure { margin: 6pt 0 12pt; }
+figure img { max-width: 100%; }
+.extrait { border-left: 2pt solid var(--filet); padding-left: 9pt; margin: 0 0 14pt; }
+.extrait .citation { font-style: italic; font-size: 9pt; color: var(--sec); }
+.extrait img { border: .75pt solid var(--filet); max-height: 75mm; max-width: 100%; }
+.cert, .signature { font-size: 9.5pt; line-height: 1.6; margin-top: 18pt; }
+.signature img { max-height: 20mm; max-width: 50mm; display: block; margin-top: 4pt; }
+.footer { font-size: 8pt; color: var(--sec); text-align: center; margin-top: 36pt; border-top: .75pt solid var(--filet); padding-top: 8pt; }
+.annexe { page-break-before: always; }
+.saut { page-break-after: always; }
+img { max-width: 100%; }
+
+/* Pagination : titres jamais orphelins, lignes de tableau entières, en-tête répété. */
+h2, h3 { page-break-after: avoid; break-after: avoid; }
+table.data tr { page-break-inside: avoid; break-inside: avoid; }
+table.data thead { display: table-header-group; }
+.valeur-box, .cert, .signature, figure, .extrait { page-break-inside: avoid; break-inside: avoid; }

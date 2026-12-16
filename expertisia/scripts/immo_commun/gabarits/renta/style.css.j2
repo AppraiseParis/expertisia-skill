@@ -1,0 +1,83 @@
+{#- Feuille de style du rapport investisseur : recopiée de wrapDocument() dans
+    genererRapportInvestisseurHTML (app.html de renta.immo), telle quelle. Les dernières règles
+    appliquent la marque de l'utilisateur (couleur des titres, police, taille, CSS complémentaire). -#}
+@page { size: A4; margin: 22mm 18mm 22mm 18mm; }
+body { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 11pt; line-height: 1.55; color: #1a1a2e; max-width: 210mm; margin: 0 auto; padding: 18mm; }
+h2 { font-size: 14pt; font-weight: 700; margin: 0 0 10pt; color: #4f46e5; border-bottom: 2px solid #e0e7ff; padding-bottom: 4pt; }
+h3 { font-size: 12pt; font-weight: 700; margin: 14pt 0 6pt; color: #1e1b4b; }
+/* UNE SECTION = UNE PAGE. Un rapport qui coupe « Fiscalité » au milieu et fait
+   commencer « Scénarios » sur trois lignes en bas de page se lit mal et se
+   photocopie encore plus mal. La couverture porte déjà sa propre coupure : sans
+   l'exception ci-dessous, la section suivante en ajouterait une seconde et
+   laisserait une page blanche. */
+.sec { page-break-before: always; }
+.cover + .sec { page-break-before: avoid; }
+/* Un bloc de l'analyse ne se coupe pas s'il tient sur une page ; un tableau long,
+   lui, DOIT pouvoir se couper — l'en-tête se répète alors sur chaque page. */
+.bloc { page-break-inside: avoid; margin: 0 0 14pt; }
+.headline, .headline-analyste { page-break-inside: avoid; }
+table.data thead { display: table-header-group; }
+tr { page-break-inside: avoid; }
+/* Sommaire */
+.toc-l { margin: 0; padding-left: 18pt; font-size: 11pt; }
+.toc-l > li { margin: 3pt 0; font-weight: 600; }
+/* Les blocs de l'analyse PORTENT DÉJÀ leur numéro dans leur titre (« 1. Verdict »,
+   « 5. Quartier »), et cette numérotation est celle que le lecteur retrouve dans le
+   corps. Laisser la liste ajouter la sienne donnait « 1. 1. Verdict », et surtout
+   « 4. 5. Quartier » — deux numéros contradictoires pour la même section. */
+.toc-s { margin: 2pt 0 4pt; padding-left: 16pt; font-size: 10pt; font-weight: 400; color: #475569; list-style: none; }
+.toc a { color: #1a1a2e; text-decoration: none; }
+/* Termes du lexique : la bulle est extraite vers le glossaire (voir _riGlossaire),
+   il ne reste que le repère visuel. */
+.term { border-bottom: 1px dotted #94a3b8; }
+.tip { display: none; }
+table.data.detail { font-size: 9.5pt; }
+table.data.detail td.num { text-align: right; white-space: nowrap; }
+table.data.detail tr.cat th { background: #eef2ff; color: #3730a3; font-size: 10pt; }
+table.data.detail .small { font-size: 8.5pt; color: #64748b; }
+/* Un statut qui n'est ni « OK » ni « — » signale un point à regarder : il doit se
+   voir en diagonale, sans quoi le détail devient un mur de chiffres qu'on saute. */
+table.data.detail .flag { color: #b45309; font-weight: 700; font-size: 9pt; }
+dl.gloss { font-size: 10.5pt; margin: 8pt 0; }
+dl.gloss dt { font-weight: 700; margin: 8pt 0 2pt; color: #3730a3; }
+dl.gloss dd { margin: 0 0 4pt; padding-left: 12pt; color: #334155; }
+.headline-analyste { background: #f8fafc; border-left: 4px solid #4f46e5; padding: 10pt 12pt; margin: 8pt 0; }
+.cover { text-align: left; page-break-after: always; min-height: 88vh; display: flex; flex-direction: column; }
+.cover .brand { display: flex; align-items: center; gap: 12px; }
+.cover .logo { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg,#4f46e5,#06b6d4); display: inline-block; }
+.cover h1 { font-size: 22pt; margin: 0; font-weight: 800; letter-spacing: -.02em; }
+.cover .accent { color: #06b6d4; }
+.cover .doc-title { font-size: 26pt; font-weight: 800; margin-bottom: 8pt; }
+.cover .doc-addr { font-size: 14pt; color: #334155; }
+.cover .doc-sub { font-size: 12pt; color: #64748b; }
+.cover .date { margin-top: 24pt; font-size: 11pt; color: #64748b; }
+table.data { width: 100%; border-collapse: collapse; margin: 8pt 0; font-size: 10.5pt; }
+table.data th, table.data td { border: 1px solid #e2e8f0; padding: 5pt 9pt; text-align: left; vertical-align: top; }
+table.data th { background: #f1f5f9; font-weight: 600; }
+table.data thead th { background: #eef2ff; color: #3730a3; }
+.headline { background: #f8fafc; border-left: 4px solid #4f46e5; padding: 10pt 12pt; margin: 8pt 0; display: flex; gap: 10px; align-items: flex-start; }
+.headline .ha-icon { font-size: 16pt; }
+.small { font-size: 9.5pt; color: #64748b; }
+.footer { font-size: 9pt; color: #94a3b8; text-align: center; margin-top: 30pt; border-top: 1px solid #e2e8f0; padding-top: 8pt; }
+@media screen {
+  html { background: #eef1f8; }
+  body { background: #fff; box-shadow: 0 8px 36px rgba(16,24,40,.12); border-radius: 12px; margin: 24px auto; }
+  .cover { min-height: auto; page-break-after: avoid; padding-bottom: 22pt; border-bottom: 2px solid #ececec; }
+  /* À l'écran, la coupure de page n'a pas lieu d'être : elle laisserait de grands
+     vides entre les sections dans le navigateur et dans Word. */
+  .sec { page-break-before: auto; padding-top: 10pt; }
+  .sec + .sec { border-top: 1px solid #eef2f7; margin-top: 16pt; }
+}
+
+{%- if charte.couleur_titres %}
+h2 { color: {{ charte.couleur_titres }}; }
+.headline, .headline-analyste { border-left-color: {{ charte.couleur_titres }}; }
+.cover .logo { background: {{ charte.couleur_titres }}; }
+{%- endif %}
+{%- if charte.police %}
+body { font-family: {{ charte.police }}, "Helvetica Neue", Arial, sans-serif; }
+{%- endif %}
+{%- if charte.taille_pt %}
+body { font-size: {{ charte.taille_pt }}pt; }
+{%- endif %}
+{{ charte.css }}

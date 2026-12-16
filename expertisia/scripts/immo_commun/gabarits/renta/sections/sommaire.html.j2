@@ -1,0 +1,2 @@
+{#- Sommaire : construit dans genererRapportInvestisseurHTML ; les blocs de l'analyse en sous-liste. -#}
+<section class="sec toc" id="s-sommaire"><h2>Sommaire</h2><ol class="toc-l">{% for s in sections %}<li><a href="#s-{{ s.cle }}">{{ s.titre }}</a>{% if s.cle == "analyse" %}<ol class="toc-s">{% for b in s.blocs if b.titre %}<li><a href="#a-{{ loop.index0 }}">{{ b.titre }}</a></li>{% endfor %}</ol>{% endif %}</li>{% endfor %}</ol></section>

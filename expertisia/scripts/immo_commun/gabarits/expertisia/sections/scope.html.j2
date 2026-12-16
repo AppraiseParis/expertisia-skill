@@ -1,0 +1,10 @@
+{#- Cadre de la mission : scopeBlock (app.html, genererRapportHTML). -#}
+<h2>Cadre de la mission</h2>
+<table class="data">
+  <tr><th>Pièces reçues</th><td>{{ s.recues or "Aucune pièce fournie" }}</td></tr>
+  <tr><th>Pièces manquantes</th><td>{{ s.manquantes or "Dossier complet" }}</td></tr>
+  <tr><th>Visite / inspection</th><td>{{ s.visite }}</td></tr>
+  <tr><th>Finalité</th><td>{{ s.finalite }}</td></tr>
+</table>
+{% if s.hypotheses %}<h3>{{ s.hypotheses_titre }}</h3><p class="reserves">{{ s.hypotheses }}</p>{% endif %}
+<h3>Limitations & réserves complémentaires</h3><p class="reserves">{{ s.documents_html|safe }}</p>{% if s.limitations %}<p class="reserves">{{ s.limitations }}</p>{% endif %}

@@ -1,0 +1,2 @@
+{#- Trésorerie année par année : _riYearlyTable(v.proj_yearly). -#}
+<h2>Trésorerie année par année</h2><table class="data"><thead><tr><th>Année</th><th>Loyer effectif</th><th>Charges</th><th>Cash-flow net</th><th>Cash-flow cumulé</th><th>Dette restante</th><th>Patrimoine net</th></tr></thead><tbody>{% for y in s.annees %}<tr>{% for c in y %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>

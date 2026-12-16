@@ -1,0 +1,22 @@
+{#- Attestation : SEC.attestation_independance(), _independanceTxt et le bloc « Visite et
+    intervenants » (app.html). La signature manuscrite n'est pas reprise, comme dans l'appli. -#}
+<h2>ATTESTATION</h2>
+<div class="cert">
+  <p>Je soussigné certifie que :</p>
+  <ul>{% for c in s.certif %}<li>{{ c }}</li>{% endfor %}</ul>
+  <h3>Déclaration d'indépendance</h3>
+  <p>{{ s.independance }}</p>
+  
+<h3>Visite et intervenants</h3>
+<table class="data">
+{%- set visiteur = s.visiteur or (expert.signataire if s.visite else None) %}
+  <tr><th>Expert ayant visité le bien</th><td>{% if visiteur %}{{ visiteur }}{% else %}<em>à compléter</em>{% endif %}</td></tr>
+  {% if s.date_visite %}<tr><th>Date de visite</th><td>{{ s.date_visite }}</td></tr>{% endif %}
+  <tr><th>Trace de la visite</th><td>{{ s.trace or "Non" }}</td></tr>
+  <tr><th>Valeur et rapport établis par</th><td>{{ expert.nom }}</td></tr>
+  <tr><th>Travaux confiés à des tiers</th><td>Aucun</td></tr>
+  <tr><th>Outils automatisés</th><td>{{ s.outils }}</td></tr>
+</table>
+{% if not visiteur %}<p class="reserves">À compléter avant signature : l'expert ayant visité le bien.</p>{% endif %}
+  <p style="margin-top:20pt;">Signature : ___________________________ &nbsp;&nbsp; Date : {{ s.date }}</p>
+</div>

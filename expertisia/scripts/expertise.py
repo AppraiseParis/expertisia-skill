@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Expertise en valeur vénale d'un logement (appartement ou maison).
+"""Expertise en valeur vénale : logement (appartement, maison, viager), immeuble de rapport, terrain à
+bâtir, murs de commerce, bureaux, hôtel, murs d'exploitation, bien d'exception, bien rural.
 
-  python scripts/expertise.py dossier.json [--sortie sortie/]
-      [--bareme bareme/bareme.yaml] [--mon-bareme bareme/mon-bareme.yaml]
+  python scripts/expertise.py dossier.json [--sortie sortie/] [--hors-ligne] [--sans-extraits]
 
-Entrée : dossier.json (voir exemples/dossier-exemple.json). Sorties dans --sortie :
-  comparables.json   ventes DVF retenues et écartées (réutilisées si on relance)
-  extraits/          vignettes des extraits justificatifs (pièce, page, zone surlignée)
-  carte-*.png        plan de situation et carte des comparables (fond Plan IGN, sans clé)
-  resultat.json      tous les chiffres et le détail du calcul
-  rapport.json       le contenu du rapport, à mettre en forme avec immo_commun.rapport
+Le calcul est celui de l'application Expertisia, copié à l'identique dans moteur_app/ : mêmes méthodes,
+mêmes ventes de comparaison, même pondération des méthodes, mêmes curseurs de décote. Ce script prépare
+les entrées du moteur (moteur_app/pont.py) et met son résultat en forme ; il ne calcule rien d'autre.
 
-Les nombres sortent d'ici, jamais du modèle de langage : le modèle collecte, structure et rédige.
+Entrée : dossier.json (voir exemples/). Sorties dans --sortie :
+  dvf-application.json  lignes DVF du carré de 1 km (Paris), réutilisées si on relance
+  cerema.json           réponses de l'API DVF du Cerema (hors Paris), réutilisées si on relance
+  extraits/             vignettes des extraits justificatifs (pièce, page, zone surlignée)
+  carte-*.png           plan de situation et carte des comparables (fond Plan IGN, sans clé)
+  resultat.json         tous les chiffres, les entrées et le résultat du moteur
+  rapport.json          le contenu du rapport, à mettre en forme avec immo_commun.rapport
+
+Les nombres sortent du moteur, jamais du modèle de langage : le modèle collecte, structure et rédige.
 """
 import argparse
 import datetime as dt
@@ -19,7 +24,7 @@ import json
 import os
 import statistics
 import sys
-import types
+import threading
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
@@ -27,165 +32,27 @@ RACINE = os.path.dirname(ICI)
 
 import yaml  # noqa: E402
 
-from immo_commun import bareme as B  # noqa: E402
 from immo_commun import comparaison as C  # noqa: E402
 from immo_commun import dvf as D  # noqa: E402
 from immo_commun import marche as M  # noqa: E402
 from immo_commun import donnees as DP  # noqa: E402
 from immo_commun import types_bien as TB  # noqa: E402
-import dcf as DCF  # noqa: E402
-import moteurs as MOT  # noqa: E402
-from moteurs import immeuble as M_IMMEUBLE  # noqa: E402
-from moteurs import bureaux as M_BUREAUX  # noqa: E402
-from moteurs import commerce as M_COMMERCE  # noqa: E402
-from moteurs import exception as M_EXCEPTION  # noqa: E402
-from moteurs import exploitation as M_EXPL  # noqa: E402
-from moteurs import rural as M_RURAL  # noqa: E402
-from moteurs import terrain as M_TERRAIN  # noqa: E402
-from moteurs import viager as M_VIAGER  # noqa: E402
-from immo_commun import selection as S  # noqa: E402
+import app_rapport as APP  # noqa: E402
 from immo_commun.rapport import euros, nombre, pct  # noqa: E402
+from moteur_app import bareme as BA  # noqa: E402
+from moteur_app import pont as PONT  # noqa: E402
+from moteur_app import rapport as RAPP  # noqa: E402
+from moteur_app import selection as SEL  # noqa: E402
 
 FISCALES = {"succession", "donation", "ifi", "fiscale"}
+# Tous les types du formulaire d'expertise de l'application ; le viager est un logement vendu en viager.
+TYPES = ("appartement", "maison") + PONT.TYPES_DEDIES + ("viager",)
+DIVERGENCE = BA.REFERENTIEL["charte_fr"]["ponderation"]["divergence"]["seuil"]   # seuil d'alerte de l'application
 
 
 def _y(nom):
     with open(os.path.join(RACINE, "bareme", nom), encoding="utf-8") as f:
         return yaml.safe_load(f)
-
-
-# ── loyer capitalisé pour un bien libre ──────────────────────────────────
-def loyer_libre(bien, pub, regle):
-    """Loyer de marché (€/m²/mois) capitalisé pour un bien libre, et sa source écrite au rapport.
-    Ordre : saisie de l'expert, loyer de référence de l'encadrement, loyer d'annonce DHUP. Jamais l'IA."""
-    if bien.get("loyer_marche_m2_mensuel"):
-        return float(bien["loyer_marche_m2_mensuel"]), "loyer de marché saisi par l'expert", "expert"
-    enc = pub.get("encadrement") or {}
-    if enc.get("etat") == "ok" and enc.get("valeur"):
-        d = enc.get("detail") or {}
-        majore = (regle or {}).get("encadrement") == "majore"
-        m2 = d.get("plafond") if majore else d.get("reference")
-        if m2:
-            precis = ", ".join(x for x in (d.get("quartier"), f"{d['pieces']} pièce(s)" if d.get("pieces") else None,
-                                            f"époque {d['epoque']}" if d.get("epoque") else None,
-                                            "meublé" if d.get("meuble") else "non meublé") if x)
-            lib = "loyer de référence majoré" if majore else "loyer de référence"
-            return float(m2), f"{lib} de l'encadrement, {enc.get('millesime')} ({precis}) ; source : {enc.get('source')}", "encadrement"
-    la = pub.get("loyers_annonce") or {}
-    if la.get("etat") == "ok" and la.get("valeur"):
-        d = la.get("detail") or {}
-        return (float(la["valeur"]), f"loyer d'annonce moyen DHUP {la.get('millesime')} ({d.get('segment') or 'segment du bien'}, "
-                f"charges comprises) ; source : {la.get('source')}", "dhup")
-    return None, None, None
-
-
-# ── décotes de l'expert ─────────────────────────────────────────────────────
-def decotes(saisies, cfg):
-    """Applique les curseurs saisis : bornes, justification obligatoire, non-cumul, plafonds de famille."""
-    lignes, erreurs = [], []
-    nc = cfg["non_cumul"]
-    for fam_id, fam in cfg["familles"].items():
-        vals = {}
-        for it, d in fam["items"].items():
-            s = saisies.get(it)
-            if s is None:
-                continue
-            v = s["valeur"] if isinstance(s, dict) else s
-            j = s.get("justification", "") if isinstance(s, dict) else ""
-            if not v:
-                continue
-            if not (d["min"] <= v <= d["max"]):
-                erreurs.append(f"{d['libelle']} : {v:+.0%} hors de [{d['min']:+.0%} ; {d['max']:+.0%}]")
-                continue
-            if not j.strip():
-                erreurs.append(f"{d['libelle']} : justification obligatoire pour une décote ou surcote non nulle")
-                continue
-            vals[it] = (v, j)
-        # non-cumul dégressif dans les clusters corrélés
-        effectifs = {it: v for it, (v, _) in vals.items()}
-        for cl in nc["clusters"]:
-            membres = sorted([it for it in cl if it in vals and vals[it][0] < 0], key=lambda i: vals[i][0])
-            for rang, it in enumerate(membres):
-                f = nc["facteurs"][min(rang, len(nc["facteurs"]) - 1)]
-                effectifs[it] = vals[it][0] * f
-        total_neg = sum(v for v in effectifs.values() if v < 0)
-        total_pos = sum(v for v in effectifs.values() if v > 0)
-        plaf_txt = None
-        if fam.get("plafond") is not None and total_neg < fam["plafond"]:
-            plaf_txt = f"décotes plafonnées à {fam['plafond']:+.0%} (somme saisie {total_neg:+.1%})"
-            total_neg = fam["plafond"]
-        if fam.get("plafond_surcote") is not None and total_pos > fam["plafond_surcote"]:
-            total_pos = fam["plafond_surcote"]
-        for it, (v, j) in vals.items():
-            lignes.append({"famille": fam["libelle"], "item": fam["items"][it]["libelle"], "saisie": v,
-                           "retenue": round(effectifs[it], 4), "justification": j,
-                           "non_cumul": round(effectifs[it], 4) != v})
-        if vals:
-            lignes.append({"famille": fam["libelle"], "item": "Total de la famille", "saisie": None,
-                           "retenue": round(total_neg + total_pos, 4), "justification": plaf_txt or "", "total": True})
-    total = 1.0
-    for l in lignes:
-        if l.get("total"):
-            total *= 1 + l["retenue"]
-    return round(total, 4), lignes, erreurs
-
-
-# ── démembrement ────────────────────────────────────────────────────────────
-def ratio_droit(droit, demb):
-    t = (droit or {}).get("type", "pleine_propriete")
-    if t == "pleine_propriete":
-        return 1.0, None
-    if t in ("usufruit_viager", "nue_propriete"):
-        age = droit.get("age_usufruitier")
-        if age is None:
-            raise ValueError("Démembrement : âge de l'usufruitier requis")
-        u = next(p for a, p in demb["usufruit_viager"] if age < a)
-    elif t in ("usufruit_temporaire", "nue_propriete_temporaire"):
-        n = droit.get("duree_annees")
-        if not n:
-            raise ValueError("Usufruit temporaire : durée requise")
-        periodes = -(-int(n) // 10)
-        u = demb["usufruit_temporaire"]["par_periode_de_10_ans"] * periodes
-        if droit.get("age_usufruitier") is not None:
-            u = min(u, next(p for a, p in demb["usufruit_viager"] if droit["age_usufruitier"] < a))
-    else:
-        raise ValueError(f"Droit inconnu : {t}")
-    r = u if t.startswith("usufruit") else 1 - u
-    lib = {"usufruit_viager": "Usufruit viager", "nue_propriete": "Nue-propriété",
-           "usufruit_temporaire": "Usufruit temporaire", "nue_propriete_temporaire": "Nue-propriété (usufruit temporaire)"}[t]
-    return r, f"{lib} : {r:.0%} de la pleine propriété ({demb['source']})"
-
-
-def fiabilite(res, mission, sources):
-    pts, det = 40, []
-    n = res["stats"]["n"]
-    if n >= 15: pts += 20; det.append(f"+20 : {n} ventes comparables")
-    elif n >= 8: pts += 12; det.append(f"+12 : {n} ventes comparables")
-    else: pts += 4; det.append(f"+4 : seulement {n} ventes comparables")
-    d = res.get("dispersion")
-    if d is not None and d < 0.20: pts += 10; det.append(f"+10 : ventes homogènes (écart interquartile {d:.0%} de la médiane)")
-    elif d is not None: det.append(f"+0 : ventes dispersées (écart interquartile {d:.0%})")
-    if (res.get("rayon_m") or 9999) <= 500: pts += 10; det.append(f"+10 : ventes à moins de {res['rayon_m']} m")
-    else: det.append(f"+0 : rayon élargi à {res.get('rayon_m')} m")
-    if mission.get("visite") == "complete": pts += 15; det.append("+15 : visite intérieure complète")
-    else: det.append("+0 : pas de visite intérieure complète")
-    if sources:
-        ok = sum(1 for s in sources.values() if s.get("verifiee"))
-        p = round(5 * ok / len(sources)); pts += p
-        det.append(f"+{p} : {ok}/{len(sources)} valeurs lues avec citation retrouvée dans la pièce")
-    return min(100, pts), det
-
-
-# Moteurs propres aux biens qui ne s'évaluent pas comme un logement (un lot de portage chacun).
-MOTEURS = {"immeuble": M_IMMEUBLE, "terrain": M_TERRAIN, "commerce": M_COMMERCE, "bureaux": M_BUREAUX,
-           "hotel": types.SimpleNamespace(calculer=M_EXPL.calculer_hotel),
-           "exploitation": types.SimpleNamespace(calculer=M_EXPL.calculer_exploitation),
-           "exception": M_EXCEPTION, "rural": M_RURAL}
-TYPES = ("appartement", "maison") + tuple(MOTEURS) + ("viager",)  # types dont le moteur est porté
-# Le viager n'a pas de moteur propre : c'est une couche posée sur la valeur libre d'un logement.
-# Types où l'actualisation des flux peut être méthode principale (biens de rapport, lots suivants).
-# Pour un logement, le DCF n'est qu'un recoupement sans poids.
-TYPES_DCF_PRINCIPAL = ("immeuble",)
 
 
 def _pieces_et_extraits(a, dos, srcs):
@@ -272,79 +139,141 @@ def _reserves_communes(norme, mission, dos, manquantes, srcs):
     return reserves
 
 
-def evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb, date_valeur):
-    """Biens évalués par un moteur propre (immeuble, terrain, murs…) : même trame de rapport, autres méthodes."""
-    ctx = {"pub": pub, "fiscale": fiscale, "date_valeur": date_valeur}
-    if bien["type"] == "terrain":  # ventes de terrains à bâtir du secteur (DVF), ou fichiers fournis
-        fich = dos.get("terrains_fichiers")
-        if fich or not a.hors_ligne:
-            base_dos = os.path.dirname(os.path.abspath(a.dossier))
-            ctx["terrains_dvf"] = M_TERRAIN.collecter(bien, date_valeur, [os.path.join(base_dos, x) for x in fich or []])
-    try:
-        r = MOTEURS[bien["type"]].calculer(dos, bien, ctx)
-    except (MOT.Manque, DCF.HypotheseManquante) as e:
-        sys.exit(f"Calcul arrêté : {e}.")
-    droit = dos.get("droit") or {}
-    if droit.get("type") == "bail_construction":
-        r_droit, droit_txt = 1.0, None
+
+
+# ── Ventes et calcul : le moteur de l'application ───────────────────────────
+def _lecteur_cerema(chemin):
+    """Lecteur de l'API DVF du Cerema dont les réponses restent dans la sortie : une relance (choix de
+    l'expert sur les ventes) relit exactement les mêmes mutations."""
+    memo, verrou = {}, threading.Lock()
+    if os.path.exists(chemin):
+        with open(chemin, encoding="utf-8") as f:
+            memo = json.load(f)
+
+    def lire(loc, annee, codtype, s_min, s_max):
+        k = f"{loc}|{annee}|{codtype}|{s_min}|{s_max}"
+        if k in memo:
+            return [dict(m) for m in memo[k]]
+        r = SEL.geomutations_cerema(loc, annee, codtype, s_min, s_max)
+        if r:   # une réponse vide (année pas encore publiée, panne) n'est pas gardée
+            with verrou:
+                memo[k] = r
+                with open(chemin, "w", encoding="utf-8") as f:
+                    json.dump(memo, f, ensure_ascii=False)
+        return [dict(m) for m in r]
+    return lire
+
+
+def moteur_application(a, dos, bien, pub, date_valeur):
+    """Valeur du moteur de l'application pour ce dossier.
+
+    Ventes : celles fournies par l'utilisateur (`dvf_fichiers`, `terrains_fichiers`), sinon, dans Paris, les
+    lignes DVF du carré de 1 km (base interne de l'application), sinon l'API DVF du Cerema."""
+    base = os.path.dirname(os.path.abspath(a.dossier))
+    absolu = lambda c: c if os.path.isabs(c) else os.path.join(base, c)  # noqa: E731
+    fournis = (dos.get("dvf_fichiers") or dos.get("dvf_csv") or []) + (dos.get("terrains_fichiers") or [])
+    lire = None if a.hors_ligne else _lecteur_cerema(os.path.join(a.sortie, "cerema.json"))
+    fich = dos.get("dvf_application_fichier")
+    cache = os.path.join(a.sortie, "dvf-application.json")
+    if fournis:
+        lignes = D.lire([absolu(c) for c in fournis])
+    elif fich or (os.path.exists(cache) and os.path.getsize(cache) > 2):   # un cache vide ne se relit pas
+        with open(absolu(fich) if fich else cache, encoding="utf-8") as f:
+            lignes = json.load(f)
+    elif not a.hors_ligne and bien["type"] not in PONT.TYPES_DEDIES and SEL.dans_base_interne(bien["lat"], bien["lon"]):
+        an = dt.date.today().year
+        lignes = D.charger(annees=range(an - 2, an + 1), lat=bien["lat"], lon=bien["lon"], rayon=1000)
+        if lignes:
+            with open(cache, "w", encoding="utf-8") as f:
+                json.dump(lignes, f, ensure_ascii=False)
+        else:
+            # Ni l'API ni les fichiers : le moteur passe à l'API du Cerema, moins fournie. On le dit.
+            print("ATTENTION : ventes DVF de Paris inaccessibles. Le calcul repose sur l'API du Cerema, avec "
+                  "moins de ventes ; relancez quand le réseau répond, ou fournissez `dvf_fichiers`.", file=sys.stderr)
     else:
-        try:
-            r_droit, droit_txt = ratio_droit(droit, demb)
-        except ValueError as e:
-            sys.exit(f"Droit évalué : {e}.")
-    v_pp = r["valeur"]
-    valeur, bas, haut = round(v_pp * r_droit), round(r["bas"] * r_droit), round(r["haut"] * r_droit)
+        lignes = None
+    try:
+        return PONT.evaluer(dos, bien, pub, date_valeur, lignes, en_ligne=not a.hors_ligne, lire=lire)
+    except PONT.ChampInconnu as e:
+        sys.exit(f"Dossier refusé : {e}.")
+    except PONT.CalculImpossible as e:
+        sys.exit(f"Calcul arrêté : {e}")
+
+
+def _libelle(k):
+    return k.replace("_", " ").capitalize()
+
+
+def _saisies(d, prefixe=""):
+    """Paires « donnée retenue : valeur » d'un bloc du dossier, pour la désignation."""
+    out = []
+    for k, v in (d or {}).items():
+        if isinstance(v, dict):
+            out += _saisies(v, f"{prefixe}{_libelle(k)} › ")
+        elif v not in (None, "", []):
+            out.append([prefixe + _libelle(k), "oui" if v is True else "non" if v is False else
+                        (nombre(v, 2) if isinstance(v, float) else str(v))])
+    return out
+
+
+TITRES_DETAIL = (("detailCap", "Approche par le revenu ou le bilan"), ("detailComp", "Approche par le marché"),
+                 ("detailCRN", "Approche par le coût"))
+
+
+def rapport_special(a, dos, mission, bien, norme, pub, dv_fr, APPM):
+    """Biens à moteur propre (immeuble, terrain, murs, bureaux, hôtel, exploitation, exception, rural) et
+    récupération foncière : le résultat de l'application, mis en forme."""
+    r = APPM["resultat"]
+    valeur, (bas, haut) = APPM["valeur"], APPM["fourchette"]
     srcs = dos.get("sources") or {}
     extraits, n_extrait, recues = _pieces_et_extraits(a, dos, srcs)
     manquantes = list(dos.get("pieces_manquantes") or [])
-    reserves = _reserves_communes(norme, mission, dos, manquantes, srcs) + r["reserves"]
-    if r["flux"] and r["flux"]["alerte_horizon"]:
-        reserves.append(r["flux"]["alerte_horizon"])
-    if droit_txt:
-        reserves.append(droit_txt + ("." if fiscale else ". Barème fiscal retenu à défaut d'approche économique ; pour une finalité non fiscale, le marché peut s'en écarter."))
-    lib_type = TB.CATALOGUE[bien["type"]]
+    reserves = _reserves_communes(norme, mission, dos, manquantes, srcs)
+    for x in (r.get("noteJuridique"), r.get("noteFinalite"), r.get("divergenceMethodes")):
+        if x:
+            reserves.append(x if x.endswith(".") else x + ".")
+    t = bien["type"]
+    lib_type = TB.CATALOGUE.get(t, t) + (" — récupération foncière" if "recupFonciere" in r else "")
     adresse = bien.get("adresse_normalisee") or bien.get("adresse", "")
-    desig = [["Adresse", adresse], ["Nature", lib_type]] + r["designation"]
+    desig = [["Adresse", adresse], ["Nature", lib_type]]
+    if bien.get("surface"):
+        desig.append(["Surface", f"{nombre(bien['surface'], 2)} m²"])
     for k, lib in (("cadastre", "Références cadastrales"), ("annee_construction", "Année de construction"), ("etat", "État"),
                    ("dpe", "DPE"), ("diagnostics", "Diagnostics techniques"), ("servitudes", "Servitudes"),
                    ("procedures", "Procédures en cours")):
         if bien.get(k):
             desig.append([lib, str(bien[k])])
-    principale = r["methodes"][0]
+    bloc = dos.get("recuperation_fonciere" if "recupFonciere" in r else t) or {}
+    donnees = _saisies(bloc) + _saisies(dos.get("dcf"), "Actualisation des flux › ")
+    methodes = [{"id": m["nom"].lower().replace(" ", "_"), "nom": m["nom"], "valeur": round(m["val"]), "poids": m["poids"],
+                 "contribution": round(m["val"] * m["poids"])} for m in r.get("methodes") or []]
+    principale = max(methodes, key=lambda m: m["poids"]) if methodes else {"nom": "—", "valeur": valeur}
     blocs_meth = []
-    for titre, lignes in r["detail"]:
-        if lignes:
-            blocs_meth += [{"type": "texte", "texte": f"<b>{titre}.</b>"}, {"type": "liste", "elements": lignes}]
-    f_ = r["flux"]
-    if f_:
-        blocs_meth.append({"type": "tableau", "colonnes": ["Année", "Revenu brut", "Revenu net", "Valeur actualisée"],
-                           "lignes": [[str(x["annee"]), euros(round(x["revenu_brut"])), euros(round(x["revenu_net"])),
-                                       euros(round(x["actualise"]))] for x in f_["annuel"]]
-                                     + [["Revente", "", euros(round(f_["revente"])), euros(round(f_["revente_actualisee"]))]],
-                           "largeurs": [0.16, 0.28, 0.28, 0.28]})
-    lignes_pond = [[m["nom"], euros(m["valeur"]), pct(m["poids"], 0, False),
-                    euros(round(m["valeur"] * m["poids"])) if m["poids"] else "—",
-                    "méthode principale" if m["poids"] else
-                    f"contrôle sans poids ; écart {pct((m['valeur'] - principale['valeur']) / principale['valeur'], 1)} avec la méthode principale"]
-                   for m in r["methodes"]]
-    pond_blocs = [{"type": "texte", "texte": f"Profil : {r['profil']}."},
-                  {"type": "tableau", "colonnes": ["Méthode", "Valeur", "Poids", "Contribution", "Rôle"], "lignes": lignes_pond,
-                   "largeurs": [0.26, 0.15, 0.09, 0.15, 0.35]}]
-    if r_droit != 1:
-        pond_blocs.append({"type": "cles", "paires": [["Valeur en pleine propriété", euros(v_pp)],
-                                                      ["Ratio du droit évalué", pct(r_droit, 0, False)], ["Valeur du droit", euros(valeur)]]})
+    for cle, titre in TITRES_DETAIL:
+        if r.get(cle):
+            blocs_meth += [{"type": "texte", "texte": f"<b>{titre}.</b>"}, {"type": "liste", "elements": list(r[cle])}]
+    impacts = [f"{i['carac']} : {i['valeur']}" + (f" ({i['impact_pct']} %)" if i.get("impact_pct") not in (None, "") else "")
+               for i in r.get("impacts") or []]
+    if impacts:
+        blocs_meth += [{"type": "texte", "texte": "<b>Éléments pris en compte.</b>"}, {"type": "liste", "elements": impacts}]
+    pond_blocs = [{"type": "texte", "texte": f"Profil : {r.get('profilPonderation')} — {r.get('poidsDetail')}."},
+                  {"type": "tableau", "colonnes": ["Méthode", "Valeur", "Poids", "Contribution"],
+                   "lignes": [[m["nom"], euros(m["valeur"]), pct(m["poids"], 0, False), euros(m["contribution"])] for m in methodes],
+                   "largeurs": [0.4, 0.2, 0.15, 0.25]}]
     ap_ = dos.get("appreciation") or {}
     secs = {
         "synthese": {"titre": "Synthèse", "blocs": [{"type": "cles", "paires": [
             ["Bien", f"{lib_type}, {adresse}"], [norme["valeurTerme"], euros(valeur)], ["Fourchette", f"{euros(bas)} à {euros(haut)}"],
-            ["Méthode", principale["nom"].lower()], ["Date de valeur", dv_fr], ["Indice de fiabilité", f"{r['fiabilite']}/100"]]}]},
+            ["Méthode", principale["nom"].lower()], ["Date de valeur", dv_fr],
+            ["Indice de fiabilité", f"{r.get('scoreFiabilite')}/100 ({r.get('niveauFiabilite')})"]]}]},
         "mission": {"titre": "Mission", "blocs": [{"type": "cles", "paires": _mission_paires(mission, norme, dv_fr, bien, dos)},
                                                   {"type": "texte", "texte": f"<b>{norme['valeurTerme']}</b> — {norme['valeurDef']}"}]},
         "pieces": {"titre": "Pièces communiquées", "blocs": (
             [{"type": "liste", "elements": recues}] if recues else [{"type": "texte", "texte": "Aucune pièce justificative."}])
             + ([{"type": "texte", "texte": "<b>Non communiquées :</b> " + ", ".join(manquantes) + "."}] if manquantes else [])},
         "designation": {"titre": "Désignation et description du bien", "blocs": [{"type": "cles", "paires": desig}]},
-        "situation_locative": {"titre": "Situation locative et charges", "blocs": [{"type": "cles", "paires": r["situation_locative"]}]},
+        "situation_locative": {"titre": "Données retenues pour le calcul", "blocs": [{"type": "cles", "paires": donnees}] if donnees
+                               else [{"type": "texte", "texte": "Aucune donnée propre au type de bien."}]},
         "methodologie": {"titre": "Méthodes d'évaluation", "blocs": blocs_meth},
         "ponderation": {"titre": "Synthèse des méthodes", "blocs": pond_blocs},
         "appreciation": {"titre": "Appréciation générale", "blocs": [
@@ -357,7 +286,7 @@ def evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb, dat
             f"dans une fourchette de {euros(bas)} à {euros(haut)}. {norme['expressionValeur']}"},
             {"type": "texte", "texte": norme["conformite"]}]},
         "reserves": {"titre": norme["hypothesesLabel"], "blocs": [{"type": "liste", "elements": reserves}]},
-        "fiabilite": {"titre": "Indice de fiabilité", "blocs": [{"type": "liste", "elements": r["fiabilite_detail"]}]},
+        "fiabilite": {"titre": "Indice de fiabilité", "blocs": [{"type": "liste", "elements": list(r.get("fiabiliteDetails") or [])}]},
         "attestation": {"titre": "Certification et déclaration d'indépendance", "blocs": [
             {"type": "texte", "texte": "Je soussigné certifie que :"}, {"type": "liste", "elements": CERTIF},
             {"type": "texte", "texte": dos.get("independance") or INDEPENDANCE}]},
@@ -371,10 +300,12 @@ def evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb, dat
         secs["analyse_marche"] = M.rubrique(note, "expertisia")
     if pub:
         secs["donnees_publiques"] = DP.rubrique(pub)
-    resultat = {"valeur_retenue": valeur, "fourchette": [bas, haut], "valeur_pleine_propriete": v_pp, "type": bien["type"],
-                "methodes": r["methodes"], "profil": r["profil"], "dcf": f_, "ratio_droit": r_droit,
-                "fiabilite": r["fiabilite"], "fiabilite_detail": r["fiabilite_detail"], "extraits": extraits,
-                "donnees_publiques": pub, "chiffres": r["chiffres"]}
+    resultat = {"valeur_retenue": valeur, "fourchette": [bas, haut], "type": t, "methodes": methodes,
+                "profil": r.get("profilPonderation"), "fiabilite": r.get("scoreFiabilite"),
+                "fiabilite_detail": list(r.get("fiabiliteDetails") or []), "extraits": extraits, "donnees_publiques": pub,
+                "moteur": "application",
+                "moteur_application": {"entree": {k: APPM["entree"][k] for k in ("f", "st")}, "resultat": r,
+                                       "horloge_ms": APPM["horloge"]}}
     with open(os.path.join(a.sortie, "resultat.json"), "w", encoding="utf-8") as f:
         json.dump(resultat, f, ensure_ascii=False, indent=1)
     surf = float(bien.get("surface") or 0)
@@ -386,57 +317,59 @@ def evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb, dat
     with open(os.path.join(a.sortie, "rapport.json"), "w", encoding="utf-8") as f:
         json.dump(rapport, f, ensure_ascii=False, indent=1)
     print(f"Valeur retenue : {euros(valeur)} (fourchette {euros(bas)} – {euros(haut)}), {principale['nom'].lower()}, "
-          f"fiabilité {r['fiabilite']}/100 → {a.sortie}/rapport.json")
+          f"fiabilité {r.get('scoreFiabilite')}/100 → {a.sortie}/rapport.json")
+
+
+def _viager(ra, valeur, v_libre):
+    """Le viager tel que le moteur l'a calculé (valeur libre avant curseurs, droit d'usage, bouquet, rente)."""
+    va = ra.get("viager") or {}
+    if not va or va.get("erreur"):
+        return None
+    lignes = ["Crédirentier(s) : " + ", ".join(f"{'homme' if x['sexe'] == 'H' else 'femme'} de {nombre(x['age'])} ans"
+                                               for x in va.get("tetes") or []) + f" ; espérance de vie {nombre(va.get('esperance'), 1)} ans.",
+              f"Taux technique {nombre(va['taux'], 2)} % ; facteur de rente mensuelle {nombre(va['facteur'], 3)} ({va.get('source')}).",
+              f"Valeur libre du moteur avant curseurs : {euros(va['valeurLibre'])}."]
+    if va["mode"] == "occupe":
+        lignes.append(f"Droit d'usage et d'habitation : {euros(va['duh'])} ; valeur occupée {euros(va['valeurOccupee'])}, "
+                      f"soit un ratio occupé/libre de {pct(ra.get('ratioViager') or 1, 1, False)}, appliqué à la valeur libre "
+                      f"retenue après curseurs ({euros(round(v_libre))}) : {euros(valeur)}.")
+    lignes.append(f"Bouquet {euros(va['bouquet'])} ; capital converti en rente {euros(va['capital'])}.")
+    return {"mode": va["mode"], "taux": va["taux"], "valeur_libre": va["valeurLibre"], "duh": va["duh"],
+            "valeur_occupee": va["valeurOccupee"], "bouquet": va["bouquet"], "capital": va["capital"],
+            "rente_annuelle": va["renteAnnuelle"], "rente_mensuelle": va["renteMensuelle"], "ratio": ra.get("ratioViager") or 1,
+            "lignes": lignes}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Expertise en valeur vénale")
     ap.add_argument("dossier")
     ap.add_argument("--sortie", default="sortie")
-    ap.add_argument("--bareme", default=os.path.join(RACINE, "bareme", "bareme.yaml"))
-    ap.add_argument("--mon-bareme", help="barème personnel, fusionné par-dessus")
-    ap.add_argument("--hors-ligne", action="store_true", help="sans cartes ni risques/urbanisme (aucun appel réseau hors DVF)")
+    ap.add_argument("--hors-ligne", action="store_true", help="sans appel réseau : ventes et données fournies dans le dossier")
     ap.add_argument("--sans-extraits", action="store_true", help="ne pas produire les vignettes des extraits")
     a = ap.parse_args(argv)
     os.makedirs(a.sortie, exist_ok=True)
     with open(a.dossier, encoding="utf-8") as f:
         dos = json.load(f)
-    b = B.charger(a.bareme)
-    perso = a.mon_bareme or (os.path.exists(os.path.join(RACINE, "bareme", "mon-bareme.yaml"))
-                             and os.path.join(RACINE, "bareme", "mon-bareme.yaml"))
-    if perso:
-        with open(perso, encoding="utf-8") as f:
-            b = B.fusionner(b, yaml.safe_load(f) or {})
-        err = B.verifier(b)
-        if err:
-            sys.exit("Barème personnel invalide :\n- " + "\n- ".join(err))
-    cfg_dec, pond, demb, normes = _y("decotes.yaml"), _y("ponderation.yaml"), _y("demembrement.yaml"), _y("normes.yaml")["normes"]
+    normes = _y("normes.yaml")["normes"]
     mission, bien = dos.get("mission", {}), dos["bien"]
     try:
         TB.normaliser(bien, TYPES, obligatoire=True)
     except TB.TypeNonCouvert as e:
         sys.exit(f"Dossier refusé : {e}.")
-    viager = None
     if bien["type"] == "viager":
-        # le viager s'évalue sur un logement : la nature dit lequel, le moteur résidentiel donne la valeur libre
+        # le viager s'évalue sur un logement : la nature dit lequel, le moteur fait le reste (champs expVia*)
         nat = {"type": bien.get("nature")}
         try:
             TB.normaliser(nat, ("appartement", "maison"), obligatoire=True)
         except TB.TypeNonCouvert:
             sys.exit("Dossier refusé : viager : précisez la nature du bien vendu en viager (bien.nature : appartement ou maison).")
-        viager = dos.get("viager") or {}
-        try:  # hypothèses vérifiées avant toute collecte : un champ manquant arrête tout de suite
-            M_VIAGER.calculer(viager, 1.0, dos.get("droit"))
-        except MOT.Manque as e:
-            sys.exit(f"Calcul arrêté : {e}.")
         bien["type"] = nat["type"]
+        dos.setdefault("viager", {}).setdefault("mode", "occupe")
     date_valeur = mission.get("date_valeur") or dt.date.today().isoformat()
     fiscale = mission.get("finalite") in FISCALES
     dv_fr = dt.date.fromisoformat(date_valeur).strftime("%d/%m/%Y")
     norme = normes.get(mission.get("norme", "charte_fr"), normes["charte_fr"])
 
-    # Comparables : fichier fourni, sinon DVF en ligne
-    cf = dos.get("comparables_fichier") or os.path.join(a.sortie, "comparables.json")
     if bien.get("lat") is None or not bien.get("code_commune"):
         from immo_commun.geocode import geocoder
         g = geocoder(bien["adresse"])
@@ -455,180 +388,54 @@ def main(argv=None):
         # préremplissage : le DPE publié à l'adresse sert, avec sa source ; une pièce fournie l'emporte toujours
         bien["dpe"] = d_pub["valeur"]
         bien["dpe_source"] = f"base des DPE de l'ADEME, n° {d_pub['detail'].get('numero')} du {d_pub['detail'].get('date')}"
-    if bien["type"] in MOTEURS:
-        return evaluer_special(a, dos, mission, bien, norme, pub, dv_fr, fiscale, demb, date_valeur)
-    # Choix des comparables : filtres + score de similarité (barème `selection`), puis le choix de
-    # l'expert (dossier `comparables_choix`). Une exclusion sans motif est refusée.
-    choix = dos.get("comparables_choix") or {}
-    an = int(date_valeur[:4])
-    try:
-        comps = D.obtenir(bien, date_valeur, cf, dos.get("dvf_fichiers") or dos.get("dvf_csv"), dos.get("rayon", 500),
-                          range(an - 4, an + 1), S.config(b, choix.get("nombre")), choix,
-                          anterieures_seulement=fiscale, motif_obligatoire=True)
-    except S.ChoixRefuse as e:
-        sys.exit(f"Choix des comparables refusé : {e}")
 
-    res = C.evaluer(bien, comps, b, date_valeur)
-    P = b["parametres"]
-    forf = sum(f["valeur"] for f in res["forfaits"])
-    corps = res["valeur"] - forf + res["travaux"]
+    APPM = moteur_application(a, dos, bien, pub, date_valeur)
+    if APPM["grille"] is None:   # moteur propre au type de bien : pas de comparables de logements ni de curseurs
+        return rapport_special(a, dos, mission, bien, norme, pub, dv_fr, APPM)
 
-    # Décotes de l'expert (curseurs)
-    k_dec, l_dec, err = decotes(dos.get("decotes") or {}, cfg_dec)
-    if err:
-        sys.exit("Décotes refusées :\n- " + "\n- ".join(err))
-    v_comp = corps * k_dec + forf - res["travaux"]
-
-    # ── Méthodes ────────────────────────────────────────────────────────────
-    loue = bien.get("occupation") == "loue"
+    # ── Logement : le résultat de l'application ─────────────────────────────
+    ra, ga = APPM["resultat"], APPM["grille"]
+    valeur, (bas, haut) = APPM["valeur"], APPM["fourchette"]
     maison = bien.get("type") == "maison"
-    zone = res["zone"]
-    # Zone tendue au sens du zonage TLV : elle qualifie la tension pour le taux de capitalisation,
-    # sauf si l'expert a saisi `tension`.
-    zone_src = res.get("zone_source")
-    tlv = pub.get("zonage_tlv") or {}
-    if not bien.get("tension") and tlv.get("etat") == "ok" and tlv["valeur"] and zone != "tendu":
-        zone, zone_src = "tendu", f"commune en zone tendue ({tlv['source']})"
-    taux = P["taux_capitalisation"]["valeur"][zone]
-    dpe = (bien.get("dpe") or "").upper()
-    taux += 0.008 if dpe in ("F", "G") else (-0.003 if dpe in ("A", "B") else 0)
-    taux = bien.get("taux_capitalisation") or taux
-    loyer_marche = (bien.get("loyer_marche_m2_mensuel") or 0) * bien["surface"] * 12
+    loue = bien.get("occupation") == "loue"
     loyer = bien.get("loyer_annuel_hc") if loue else None
-    if loue:
-        revenu, base_loyer, origine_loyer = loyer or loyer_marche, ("loyer en place" if loyer else "loyer de marché saisi par l'expert"), None
-    else:
-        m2_libre, base_loyer, origine_loyer = loyer_libre(bien, pub, pond.get("loyer_libre"))
-        revenu = m2_libre * bien["surface"] * 12 if m2_libre else None
-        if m2_libre:
-            base_loyer = f"{nombre(m2_libre, 2)} €/m²/mois × {nombre(bien['surface'], 2)} m² × 12 ; {base_loyer}"
-    v_libre = v_comp
-    cap = None
-    if revenu:
-        net = revenu * (1 - pond["charges_non_recuperables"])
-        cap = {"loyer_annuel": round(revenu), "revenu_net": round(net), "taux": round(taux, 4),
-               "valeur": round(net / taux), "base": base_loyer, "origine_loyer": origine_loyer}
-    profil = "libre"
-    if loue:
-        v_comp *= 1 - P["occupation_decote"]["valeur"]
-        if loyer and loyer_marche:
-            r = loyer / loyer_marche
-            profil = ("loue_tres_sous_marche" if r < pond["seuil_tres_sous_marche"] else
-                      "loue_sous_marche" if r < pond["seuil_sous_marche"] else "loue_marche")
-        else:
-            profil = "loue_marche"
-    # Bien libre : toujours deux méthodes. Sans loyer de marché, le calcul s'arrête, sauf méthode unique
-    # demandée expressément par l'expert, avec sa justification (reprise en réserve au rapport).
-    unique = str((dos.get("methode_unique") or {}).get("justification") or "").strip()
-    if profil == "libre" and not cap and not unique:
-        sys.exit("Calcul arrêté : un bien libre s'évalue par deux méthodes, et aucun loyer de marché n'est disponible "
-                 "(ni loyer de référence de l'encadrement, ni loyer d'annonce publié pour la commune). Renseignez le loyer "
-                 "de marché tiré de vos références (bien.loyer_marche_m2_mensuel, €/m²/mois) ou, à titre exceptionnel, "
-                 "\"methode_unique\": {\"justification\": \"…\"}.")
-    # Sol + construction (maison) : chiffres de l'expert, jamais devinés. Contrôle sans poids par défaut.
-    sc = bien.get("sol_construction") or {}
-    cout = None
-    if maison and sc.get("terrain_prix_m2") and sc.get("cout_construction_m2") and bien.get("terrain"):
-        vet = float(sc.get("vetuste") or 0)
-        v_sol = bien["terrain"] * sc["terrain_prix_m2"]
-        v_bati = bien["surface"] * sc["cout_construction_m2"] * (1 - vet)
-        cout = {"terrain": round(v_sol), "construction": round(v_bati), "vetuste": vet, "valeur": round(v_sol + v_bati),
-                "detail": [f"Terrain : {nombre(bien['terrain'])} m² × {nombre(sc['terrain_prix_m2'])} €/m² = {euros(round(v_sol))}",
-                           f"Construction : {nombre(bien['surface'], 2)} m² × {nombre(sc['cout_construction_m2'])} €/m² "
-                           f"× (1 − vétusté {pct(vet, 0, False)}) = {euros(round(v_bati))}"]
-                          + ([f"Source des chiffres : {sc['source']}"] if sc.get("source") else [])}
-    # Contrôle par la pièce principale (appartement) : seconde lecture, sans poids.
-    piece = None
-    ref_pp = {int(k): v for k, v in (P.get("surface_par_piece", {}).get("valeur") or {}).items()}
-    pp = bien.get("plan_pieces")
-    if pp:
-        retenues = [x for x in pp if (x.get("m2") or 9) >= 9 and not x.get("service")]
-        ecartees = [x for x in pp if x not in retenues]
-        nb_pp = len(retenues)
-    else:
-        retenues, ecartees, nb_pp = None, None, int(bien.get("pieces") or 0)
-    if not maison and nb_pp and ref_pp and v_comp:
-        m2 = v_comp / bien["surface"]
-        ref = ref_pp.get(min(nb_pp, 5), 20)
-        par_piece = round(m2 * ref)
-        v_piece = par_piece * nb_pp
-        e = (v_piece - v_comp) / v_comp
-        lecture = ("Les deux lectures concordent : la surface du bien est conforme à ce que sa typologie laisse attendre."
-                   if abs(e) <= 0.08 else
-                   f"La valeur à la pièce est inférieure de {abs(e):.0%} : le bien offre plus de surface que sa typologie n'en suppose."
-                   if e < 0 else
-                   f"La valeur à la pièce est supérieure de {e:.0%} : le bien est exigu pour sa typologie, ce que la valeur au m² seule ne montre pas.")
-        piece = {"nb": nb_pp, "ref": ref, "par_piece": par_piece, "valeur": v_piece, "ecart": round(e, 4), "lecture": lecture,
-                 "retenues": retenues, "ecartees": ecartees}
-
-    # Actualisation des flux (DCF) : hypothèses de l'expert (dossier, clé "dcf"), jamais devinées.
-    h_dcf = dos.get("dcf")
-    flux = None
-    try:
-        mode_dcf = DCF.verifier(h_dcf)
-    except DCF.HypotheseManquante as e:
-        sys.exit(f"Actualisation des flux : {e}.")
-    if mode_dcf:
-        if mode_dcf == "principal" and bien["type"] not in TYPES_DCF_PRINCIPAL:
-            sys.exit(f"Actualisation des flux : pour un bien de type « {bien['type']} », elle ne peut servir qu'en "
-                     "recoupement (\"mode\": \"recoupement\") ; la comparaison reste la méthode principale.")
-        if not cap:
-            sys.exit("Actualisation des flux : aucun loyer à projeter (ni loyer en place, ni loyer de marché).")
-        flux = DCF.flux(h_dcf, cap["loyer_annuel"],
-                        loyer_renouvellement=(loyer_marche or None) if loue else None,
-                        annees=h_dcf.get("echeance_annees") or 0,
-                        charges=cap["loyer_annuel"] - cap["revenu_net"], reference=cap["valeur"])
-    methodes = [{"id": "comparaison", "nom": "Comparaison directe", "valeur": round(v_comp)}]
-    if cap:
-        methodes.append({"id": "capitalisation", "nom": "Capitalisation du revenu", "valeur": cap["valeur"]})
-    if cout:
-        methodes.append({"id": "cout", "nom": "Sol + construction", "valeur": cout["valeur"]})
-    if flux:
-        methodes.append({"id": "dcf", "nom": "Actualisation des flux", "valeur": round(flux["valeur"])})
-    defaut = {"comparaison": pond[profil]["comparaison"], "capitalisation": pond[profil]["capitalisation"], "cout": 0.0, "dcf": 0.0}
-    saisie = dos.get("ponderation")
-    if saisie:
-        if not str(saisie.get("justification") or "").strip():
-            sys.exit("Pondération de l'expert refusée : une justification est requise (\"ponderation\": {…, \"justification\": \"…\"}).")
-        brut = {m["id"]: float(saisie.get(m["id"]) or 0) for m in methodes}
-        pl = pond.get("plage_libre") or {}
-        if profil == "libre" and cap and pl and (brut.get("comparaison", 0) + brut.get("capitalisation", 0)) > 0:
-            part = brut.get("comparaison", 0) / (brut.get("comparaison", 0) + brut.get("capitalisation", 0))
-            if not pl["comparaison_min"] - 1e-9 <= part <= pl["comparaison_max"] + 1e-9:
-                sys.exit(f"Pondération de l'expert refusée : pour un bien libre, la comparaison doit peser entre "
-                         f"{pl['comparaison_min']:.0%} et {pl['comparaison_max']:.0%} face à la capitalisation "
-                         f"(demandé : {part:.0%}). Voir bareme/ponderation.yaml.")
-        origine = "pondération de l'expert — " + saisie["justification"].strip()
-    else:
-        brut = {m["id"]: defaut[m["id"]] for m in methodes}
-        origine = {"libre": ("profil « bien libre » : la comparaison reste principale, la capitalisation d'un loyer de marché la recoupe"
-                            if cap else "profil « bien libre », sans loyer de marché disponible : comparaison seule"),
-                   "loue_marche": "profil « loué au prix du marché »",
-                   "loue_sous_marche": f"profil « loué sous le marché » (loyer < {pond['seuil_sous_marche']:.0%} du loyer de marché)",
-                   "loue_tres_sous_marche": f"profil « loué très sous le marché » (loyer < {pond['seuil_tres_sous_marche']:.0%} du loyer de marché)"}[profil]
-    if "dcf" in brut and bien["type"] not in TYPES_DCF_PRINCIPAL:
-        brut["dcf"] = 0.0  # recoupement : jamais de poids pour un logement
-    tot = sum(brut.values())
-    if tot <= 0:
-        brut, tot = {"comparaison": 1.0}, 1.0
-    for m in methodes:
-        m["poids"] = round(brut.get(m["id"], 0) / tot, 4)
-        m["contribution"] = round(m["valeur"] * m["poids"])
-        m["ecart_comparaison"] = round((m["valeur"] - v_comp) / v_comp, 4) if m["id"] != "comparaison" else None
-    v = sum(m["valeur"] * m["poids"] for m in methodes)
+    loyer_marche = (bien.get("loyer_marche_m2_mensuel") or 0) * bien["surface"] * 12
+    dpe = (bien.get("dpe") or "").upper()
+    methodes = RAPP.methodes(ra)
     poids = {m["id"]: m["poids"] for m in methodes}
-    divergence = abs(cap["valeur"] - v_comp) / v_comp if cap else None
-    r_droit, droit_txt = ratio_droit(dos.get("droit"), demb)
-    v_pp = v
-    v *= r_droit
-    vg = None
-    if viager is not None:  # valeur libre → valeur occupée (droit d'usage et d'habitation), bouquet et rente
-        vg = M_VIAGER.calculer(viager, v, dos.get("droit"))
-        v *= vg["ratio"]
-    atyp = bool(bien.get("atypique"))
-    ecart = P["fourchette"]["valeur"]["atypique" if atyp else "courant"]
-    valeur = C.arrondi(v)
-    bas, haut = C.fourchette(valeur, ecart)
+    v_comp = ra.get("comparaison") or 0
+    cap = None
+    if ra.get("capitalisation") and ra.get("tauxCap"):
+        t = ra["tauxCap"] if ra["tauxCap"] < 1 else ra["tauxCap"] / 100
+        cap = {"valeur": round(ra["capitalisation"]), "taux": t, "revenu_net": round(ra["capitalisation"] * t),
+               "loyer_annuel": round(ra["capitalisation"] * t / 0.85), "origine_loyer": None,
+               "base": ("loyer en place du bail" if loue else "loyer d'annonce DHUP de la commune, selon l'état du bien")}
+    cout = ({"valeur": round(ra["crn"]), "detail": list(ra.get("detailCRN") or [])} if ra.get("crn") else None)
+    flux, piece = None, None
+    divergence = abs(cap["valeur"] - v_comp) / v_comp if cap and v_comp else None
+    pond = {"divergence": DIVERGENCE}
+    profil, zone, zone_src = ra.get("profilPonderation"), ra.get("zone"), None
+    origine = f"pondération du moteur ({ra.get('poidsDetail')})"
+    v_pp = ra["valeurRetenue"]          # moyenne pondérée des méthodes, avant les curseurs
+    v_libre = next((v_ for lib, v_ in reversed(ga.get("etapes") or []) if lib not in ("Viager occupé", "Droit évalué", "Finalité")), valeur)
+    r_droit = ra.get("ratioDroit") or 1
+    droit_txt = ra.get("noteJuridique") or None
+    vg = _viager(ra, valeur, v_libre) if dos.get("viager") else None
+    l_dec = RAPP.lignes_decotes(ga, APPM["forcees"],
+                                {k: (v_ or {}).get("justification") for k, v_ in (dos.get("decotes") or {}).items() if isinstance(v_, dict)},
+                                bien.get("observations") or {})
+    ret_a, ec_a = RAPP.comparables(APPM["comparables"])
+    st_a = RAPP.stats(ret_a)
+    inf = APPM["info"]
+    rayon_m = (1000 if inf.get("route") == "base" else
+               None if inf.get("rayon") in (None, "commune") else int(inf["rayon"]) * 1000)
+    res = {"comparables": ret_a, "ecartees": ec_a, "stats": st_a, "prix_m2_base": st_a.get("mediane") or 0,
+           "dispersion": ((st_a["q3"] - st_a["q1"]) / st_a["mediane"]) if st_a.get("mediane") else None,
+           "surface_ponderee": ra.get("surfaceUtilePonderee") or bien["surface"], "indexation": APPM["meta"].get("tauxAnnuelSecteur") or 0,
+           "rayon_m": rayon_m, "lignes_bareme": [], "annexes": [], "forfaits": [], "travaux": 0, "detail": [], "selection": None,
+           "zone": zone, "zone_source": "moteur de l'application", "marche": None}
+    atyp = bool(ra.get("atypique"))
+    ecart = 0.15 if atyp else 0.08
     srcs = dos.get("sources") or {}
 
     # ── Pièces, extraits, environnement, cartes ────────────────────────────
@@ -651,7 +458,7 @@ def main(argv=None):
                     s_["statut"] = f"vérifiée (page corrigée, annoncée p. {s_.get('page')})"
                     s_["page"] = e["page"]
                 s_["verifiee"] = True
-    score, score_det = fiabilite(res, mission, srcs)
+    score, score_det = ra.get("scoreFiabilite"), list(ra.get("fiabiliteDetails") or [])
     env = dos.get("environnement_donnees")
     if env is None and not a.hors_ligne:
         from immo_commun import environnement as ENV
@@ -669,14 +476,24 @@ def main(argv=None):
         except Exception as e:
             print(f"[cartes] non produites ({e})", file=sys.stderr)
 
-    resultat = {"valeur_retenue": valeur, "fourchette": [bas, haut], "valeur_pleine_propriete": C.arrondi(v_pp),
-                "valeur_comparaison": round(v_comp), "valeur_libre": round(v_libre), "capitalisation": cap,
-                "sol_construction": cout, "dcf": flux, "controle_piece_principale": piece, "methodes": methodes,
+    resultat = {"valeur_retenue": valeur, "fourchette": [bas, haut], "valeur_pleine_propriete": round(v_libre),
+                "valeur_ponderee": round(v_pp), "valeur_comparaison": round(v_comp), "valeur_libre": round(v_libre),
+                "capitalisation": cap, "cout_remplacement": cout, "methodes": methodes,
                 "ponderation": poids, "ponderation_origine": origine, "profil": profil,
-                "divergence": divergence, "coef_decotes": k_dec, "decotes": l_dec, "ratio_droit": r_droit,
+                "divergence": divergence, "decotes": l_dec, "ratio_droit": r_droit,
                 "viager": {k: x for k, x in vg.items() if k != "lignes"} if vg else None, "fiabilite": score, "fiabilite_detail": score_det, "extraits": extraits, "environnement": env,
                 "donnees_publiques": pub, "zone_capitalisation": zone, "zone_capitalisation_source": zone_src,
                 "cartes": cartes, **{k: res[k] for k in res if k not in ("comparables",)}}
+    # trace du calcul de l'application : entrées du moteur, résultat, curseurs, cascade
+    resultat.update(moteur="application",
+                    moteur_application={"entree": {k: APPM["entree"][k] for k in ("f", "st", "compMeta")},
+                                        "resultat": APPM["resultat"], "curseurs": APPM["grille"]["valeurs"],
+                                        "non_cumul": APPM["grille"]["nonCumul"], "cascade": APPM["grille"]["etapes"],
+                                        "nuisances": APPM["nuisances"], "horloge_ms": APPM["horloge"],
+                                        "ventes_source": {k: inf.get(k) for k in ("route", "rayon", "elargi")},
+                                        "ventes": [{"cle": c["_key"], "retenue": bool(c.get("_selected")),
+                                                    "score": c.get("_compScore"), "iris": (c.get("_iris") or {}).get("rel"),
+                                                    "motifs": c.get("_exclReasons") or []} for c in APPM["comparables"]]})
     with open(os.path.join(a.sortie, "resultat.json"), "w", encoding="utf-8") as f:
         json.dump(resultat, f, ensure_ascii=False, indent=1)
 
@@ -692,31 +509,29 @@ def main(argv=None):
                         + ", ".join(manquantes) + ". La valeur est établie sous réserve de leur contenu.")
     if mission.get("visite") != "complete":
         reserves.append("Le bien n'a pas fait l'objet d'une visite intérieure complète : la valeur est donnée sous réserve de son état réel.")
-    if comps.get("elargi"):
-        reserves.append(f"Faute de ventes suffisantes à proximité, le rayon de recherche a été élargi à {res['rayon_m']} m.")
-    if fiscale:
-        reserves.append("Finalité fiscale : seules les ventes antérieures à la date de valeur ont été retenues "
-                        "(Cass. com. 29/11/1994 n° 92-21898 ; 18/12/2007 n° 06-18879).")
+    if inf.get("route") == "cerema" and (inf.get("rayon") not in (1, None) or inf.get("elargi")):
+        reserves.append("Faute de ventes suffisantes à proximité, la recherche a été élargie ("
+                        + ("commune entière" if inf.get("rayon") == "commune" else f"rayon de {inf.get('rayon')} km")
+                        + (", bande de surface élargie" if inf.get("elargi") else "") + ").")
     if atyp:
         reserves.append(f"Bien atypique, sans comparable strict : la fourchette est élargie à ± {ecart:.0%}.")
-    if profil == "libre" and not cap:
-        reserves.append("Aucun loyer de marché n'a pu être retenu (ni saisi par l'expert, ni loyer de référence de l'encadrement, "
-                        "ni loyer d'annonce publié pour la commune) : la capitalisation n'a pas été calculée et la valeur repose "
-                        f"sur la seule comparaison, à la demande de l'expert ({unique.rstrip('.')}).")
-    if flux and flux["alerte_horizon"]:
-        reserves.append(flux["alerte_horizon"])
     if dos.get("type_historique"):
         der = dos["type_historique"][-1]
         reserves.append(f"Le type de bien a été requalifié en cours de mission ({der.get('de')} → {der.get('vers')}"
                         + (f", {der['motif']}" if der.get("motif") else "") + ") : les questions propres au nouveau type ont été reprises.")
-    if divergence and divergence > pond["divergence"]:
-        reserves.append(f"La comparaison et la capitalisation divergent de {divergence:.0%} : la valeur s'appuie en priorité sur la méthode la mieux étayée.")
+    if ra.get("divergenceMethodes"):
+        reserves.append(ra["divergenceMethodes"])
     nv = [k for k, s in srcs.items() if not s.get("verifiee")]
     if nv:
         reserves.append(f"{len(nv)} information(s) lue(s) dans les pièces n'ont pas pu être rapprochées mot pour mot de leur source "
                         f"({', '.join(nv)}) : elles sont signalées « non vérifiées » en annexe.")
     if droit_txt:
-        reserves.append(droit_txt + ("." if fiscale else ". Barème fiscal retenu à défaut d'approche économique ; pour une finalité non fiscale, le marché peut s'en écarter."))
+        reserves.append(droit_txt + ".")
+    if ra.get("noteFinalite"):
+        reserves.append(ra["noteFinalite"])
+    if (ra.get("viager") or {}).get("erreur"):
+        reserves.append(ra["viager"]["erreur"] + " Le viager n'a pas été calculé.")
+        print(f"[viager] {ra['viager']['erreur']}", file=sys.stderr)
     if vg:
         reserves.append(f"Viager : la valeur retenue est celle du bien {'occupé par le crédirentier' if vg['mode'] == 'occupe' else 'libre'}, "
                         f"établie avec la table de mortalité INSEE 2020-2022 et un taux technique de {nombre(vg['taux'], 2)} % "
@@ -838,55 +653,6 @@ def main(argv=None):
         if bien.get(k):
             loc.append([lib, euros(bien[k])])
 
-    # Méthodes
-    blocs_meth = [
-        {"type": "texte", "texte": "<b>Comparaison directe.</b> Valeur déduite des prix au m² de ventes comparables, "
-                                   "ajustés aux différences du bien."},
-        {"type": "cles", "paires": [["Médiane des ventes (indexée)", f"{nombre(res['prix_m2_base'])} €/m²"],
-                                    ["Coefficient du barème", f"× {res['coef_global']:.4f}".replace(".", ",")],
-                                    ["Prix au m² ajusté", f"{nombre(res['prix_m2_ajuste'])} €/m²"],
-                                    ["Surface pondérée", f"{nombre(res['surface_ponderee'], 2)} m²"]]
-                                   + [[x["libelle"], euros(x["valeur"])] for x in res["forfaits"]]
-                                   + ([["Travaux déduits", "−" + euros(res["travaux"])]] if res["travaux"] else [])
-                                   + ([["Décotes de l'expert", pct(k_dec - 1)]] if k_dec != 1 else [])
-                                   + ([["Décote d'occupation", pct(-P["occupation_decote"]["valeur"])]] if loue else [])
-                                   + [["<b>Valeur par comparaison</b>", f"<b>{euros(round(v_comp))}</b>"]]}]
-    if cap:
-        blocs_meth += [{"type": "texte", "texte": "<b>Capitalisation du revenu.</b> Valeur = revenu net annuel ÷ taux de "
-                                                  "capitalisation de marché."},
-                       {"type": "cles", "paires": [["Loyer annuel", f"{euros(cap['loyer_annuel'])} ({cap['base']})"],
-                                                   ["Revenu net (charges non récupérables déduites)", euros(cap["revenu_net"])],
-                                                   ["Taux de capitalisation", pct(cap["taux"], 2, False) + f" (zone {zone}" + (", DPE " + dpe if dpe in "ABFG" and dpe else "") + ")"
-                                                    + (f" — {zone_src}" if zone_src and "TLV" in str(zone_src) else "")],
-                                                   ["<b>Valeur par capitalisation</b>", f"<b>{euros(cap['valeur'])}</b>"]]}]
-    if flux:
-        blocs_meth += [{"type": "texte", "texte": "<b>Actualisation des flux.</b> Revenus nets projetés sur la durée de détention, "
-                                                  "puis revente au taux de sortie, frais de cession déduits ; le tout actualisé au taux "
-                                                  "exigé (Charte III-2.3). Hypothèses fournies par l'expert."},
-                       {"type": "liste", "elements": flux["lignes"]},
-                       {"type": "tableau", "colonnes": ["Année", "Revenu brut", "Revenu net", "Valeur actualisée"],
-                        "lignes": [[str(a["annee"]), euros(round(a["revenu_brut"])), euros(round(a["revenu_net"])),
-                                    euros(round(a["actualise"]))] for a in flux["annuel"]]
-                                  + [["Revente", "", euros(round(flux["revente"])), euros(round(flux["revente_actualisee"]))]],
-                        "largeurs": [0.16, 0.28, 0.28, 0.28]}]
-    if cout:
-        blocs_meth += [{"type": "texte", "texte": "<b>Sol + construction.</b> Valeur = terrain + coût de reconstruction "
-                                                  "à neuf − vétusté (Charte III-2.7). Chiffres fournis par l'expert."},
-                       {"type": "liste", "elements": cout["detail"] + [f"<b>Valeur sol + construction : {euros(cout['valeur'])}</b>"]}]
-    if piece:
-        det_p = [f"Seconde lecture, sans poids : elle sert de correctif à la méthode par la surface. Est pièce principale "
-                 f"toute pièce d'au moins 9 m², éclairable et chauffable."]
-        if piece["retenues"] is not None:
-            det_p.append("Pièces principales retenues : " + ", ".join(f"{x.get('nom')} ({nombre(x.get('m2'), 1)} m²)" if x.get("m2") else str(x.get("nom")) for x in piece["retenues"]))
-            if piece["ecartees"]:
-                det_p.append("Écartées : " + ", ".join(f"{x.get('nom')}" + (" — pièce de service" if x.get("service") else f" — {nombre(x.get('m2'), 1)} m², sous 9 m²") for x in piece["ecartees"]))
-        else:
-            det_p.append("Aucun plan coté n'a été lu : le décompte reprend le nombre de pièces déclaré.")
-        det_p += [f"Surface de référence {piece['ref']} m²/pièce × {nombre(round(v_comp / bien['surface']))} €/m² = "
-                  f"{euros(piece['par_piece'])} la pièce principale ; × {piece['nb']} = {euros(piece['valeur'])}, contre "
-                  f"{euros(round(v_comp))} par la surface.", piece["lecture"]]
-        blocs_meth += [{"type": "texte", "texte": "<b>Contrôle par la pièce principale.</b>"}, {"type": "liste", "elements": det_p}]
-
     lignes_pond = [[m["nom"], euros(m["valeur"]), pct(m["poids"], 0, False),
                     euros(m["contribution"]) if m["poids"] else "—",
                     "méthode principale" if m["id"] == "comparaison" else
@@ -900,11 +666,10 @@ def main(argv=None):
         pond_blocs.append({"type": "cles", "paires": [
             ["Valeur par comparaison", euros(round(v_comp))], ["Valeur par capitalisation", euros(cap["valeur"])],
             ["Écart entre les deux méthodes", pct((cap["valeur"] - v_comp) / v_comp, 1) + " (capitalisation rapportée à la comparaison)"]]})
-    if divergence and divergence > pond["divergence"]:
-        pond_blocs.append({"type": "texte", "texte": f"⚠ Écart entre méthodes de {divergence:.0%} (seuil {pond['divergence']:.0%}) : "
-                                                     "à commenter par l'expert."})
+    if ra.get("divergenceMethodes"):
+        pond_blocs.append({"type": "texte", "texte": f"⚠ {ra['divergenceMethodes']}"})
     if r_droit != 1:
-        pond_blocs.append({"type": "cles", "paires": [["Valeur en pleine propriété", euros(C.arrondi(v_pp))],
+        pond_blocs.append({"type": "cles", "paires": [["Valeur en pleine propriété", euros(round(v_libre))],
                                                       ["Ratio du droit évalué", pct(r_droit, 0, False)],
                                                       ["Valeur du droit", euros(valeur)]]})
 
@@ -948,18 +713,9 @@ def main(argv=None):
         "environnement": {"titre": "Situation et environnement", "blocs": env_blocs},
         "situation_locative": {"titre": "Situation locative et charges", "blocs": [{"type": "cles", "paires": loc}]},
         "marche": {"titre": "Marché local", "blocs": marche},
-        "methodologie": {"titre": "Méthodes d'évaluation", "blocs": blocs_meth},
-        "ajustements": {"titre": "Ajustements du barème", "blocs": [C.tableau_bareme(res["lignes_bareme"])]
-                        + ([{"type": "tableau", "colonnes": ["Annexe", "m²", "Coef.", "m² pondérés", "Justification"],
-                             "lignes": [[x["libelle"], nombre(x["surface"], 1), nombre(x["coef"], 2), nombre(x["surface_ponderee"], 2), x["justification"]]
-                                        for x in res["annexes"]], "largeurs": [0.22, 0.08, 0.08, 0.12, 0.5]}] if res["annexes"] else [])},
-        "decotes": {"titre": "Décotes et surcotes d'appréciation", "blocs": [
-            {"type": "tableau", "colonnes": ["Famille", "Ajustement", "Saisi", "Retenu", "Impact", "Justification"],
-             "lignes": [[l["famille"], l["item"], pct(l["saisie"]) if l["saisie"] is not None else "", pct(l["retenue"]),
-                         ("" if l.get("total") else euros(round(corps * l["retenue"]))),
-                         l["justification"] + (" — non-cumul avec un ajustement corrélé" if l.get("non_cumul") else "")] for l in l_dec],
-             "largeurs": [0.13, 0.17, 0.08, 0.08, 0.11, 0.43]}] if l_dec else [
-            {"type": "texte", "texte": "Aucune décote ni surcote d'appréciation n'a été retenue."}]},
+        "methodologie": {"titre": "Méthodes d'évaluation", "blocs": []},
+        "ajustements": {"titre": "De la valeur de marché brute à la valeur retenue", "blocs": []},
+        "decotes": {"titre": "Décotes et surcotes d'appréciation", "blocs": []},
         "ponderation": {"titre": "Synthèse pondérée des méthodes", "blocs": pond_blocs},
         **({"viager": {"titre": "Viager : valeur occupée, bouquet et rente", "blocs": [
             {"type": "liste", "elements": vg["lignes"]},
@@ -986,6 +742,25 @@ def main(argv=None):
             {"type": "texte", "texte": "Je soussigné certifie que :"}, {"type": "liste", "elements": certif},
             {"type": "texte", "texte": independance}]},
     }
+    meth_a, casc_a = RAPP.blocs(APPM, euros, pct, nombre)
+    secs["methodologie"]["blocs"] = meth_a
+    secs["ajustements"]["blocs"] = casc_a
+    vl_a = APPM["resultat"].get("valeurLibreTheorique") or 0
+    secs["decotes"]["blocs"] = [
+        {"type": "tableau", "colonnes": ["Famille", "Curseur", "Plein", "Retenu", "Impact", "Justification"],
+         "lignes": [[l["famille"], l["item"], pct(l["saisie"]), pct(l["retenue"]), euros(round(vl_a * l["retenue"])),
+                     l["justification"] + (" — non-cumul avec un facteur corrélé" if l["non_cumul"] else "")] for l in l_dec],
+         "largeurs": [0.13, 0.17, 0.08, 0.08, 0.11, 0.43]}] if l_dec else [
+        {"type": "texte", "texte": "Aucun curseur de décote ou de surcote n'est déplacé."}]
+    perim = ("à moins de 1 km, des deux dernières années (base DVF interne)" if inf.get("route") == "base" else
+             ("dans la commune" if inf.get("rayon") == "commune" else f"dans un rayon de {inf.get('rayon')} km")
+             + " (API DVF du Cerema, rayons croissants jusqu'à trois ventes)")
+    secs["marche"]["blocs"].insert(1, {"type": "texte", "texte":
+        f"Ventes choisies comme dans l'application : ventes d'un seul logement du même type {perim}, "
+        f"de surface comprise entre 55 % et 145 % de celle du bien ; filtre de l'écran (surface, prix "
+        f"atypiques, distance, ancienneté), puis les 12 plus pertinentes, le quartier IRIS du bien comptant plus que la "
+        f"distance{' (IRIS ' + inf['iris']['nom'] + ')' if inf.get('iris') else ''}. Tendance du secteur : "
+        f"{pct(APPM['meta'].get('tauxAnnuelSecteur') or 0, 2)} par an ({inf.get('tendance_source') or 'n.d.'})."})
     if extraits:
         bl = [{"type": "texte", "texte": "Chaque donnée reprise ci-dessous a été lue dans une pièce communiquée. L'extrait "
                                           "reproduit la zone d'où elle provient, surlignée, avec son contexte, pour qu'elle se "
@@ -1025,10 +800,15 @@ def main(argv=None):
                "valeur": {"libelle": f"{norme['valeurTerme']} au {dv_fr}", "retenue": valeur, "bas": bas, "haut": haut,
                           "prix_m2": round(valeur / bien["surface"]), "mention": norme["expressionValeur"]},
                "sections": secs}
+    # Mise en page de l'export Expertisia (gabarits immo_commun/gabarits/expertisia) : données par rubrique.
+    forme = "avis" if (mission.get("niveau") == "avis" or mission.get("forme") == "avis") else "expertise"
+    rapport["app"] = APP.construire(dict(locals()), forme)
     with open(os.path.join(a.sortie, "rapport.json"), "w", encoding="utf-8") as f:
         json.dump(rapport, f, ensure_ascii=False, indent=1)
     print(f"Valeur retenue : {euros(valeur)} (fourchette {euros(bas)} – {euros(haut)}), "
           f"{st['n']} comparables, fiabilité {score}/100, {len(extraits)} extrait(s) → {a.sortie}/rapport.json")
+
+
 
 
 if __name__ == "__main__":

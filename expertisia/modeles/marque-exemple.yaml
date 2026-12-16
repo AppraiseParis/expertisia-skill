@@ -1,13 +1,26 @@
-# Identité du cabinet, reprise en en-tête, en pied de page et à la signature.
+# Identité du cabinet, reprise en page de garde, en pied de page et à la signature.
+# Exemple FICTIF. Votre profil réel s'enregistre une fois dans ~/.config/immo-skills/marque.yaml
+# (le skill propose de le créer à la première utilisation) ; il sert ensuite à chaque rapport.
 nom: Cabinet Exemple Expertise
 adresse: 1 place de l'Exemple, 75001 Paris
 telephone: 01 00 00 00 00
 email: contact@exemple.fr
 site: www.exemple.fr
-mentions_legales: "SIRET 000 000 000 00000 — RCP n° 0000"
+siret: 000 000 000 00000
+qualification: Membre d'une compagnie d'experts (exemple)
+# numero_rsac: 000 000 000 R.S.A.C. Paris     # si vous êtes inscrit au RSAC
+assurance:                 # responsabilité civile professionnelle
+  compagnie: Assureur Exemple
+  numero_police: "0000"
+  # garantie: 1 500 000 € par sinistre
+  # logo: logo-assureur.png
+mentions_legales:          # texte libre supplémentaire (facultatif)
 logo:                      # chemin d'une image PNG ou JPG (facultatif)
-couleur_principale: "#1F3A5F"
-couleur_secondaire: "#E8EDF3"
+# Couleurs et police : par défaut, celles du thème Expertisia. À décommenter pour les vôtres.
+# couleur_principale: "#1F3A5F"   # titres des rubriques
+# couleur_secondaire: "#F4F0E6"   # fond des en-têtes de tableau
+# police: Source Sans 3           # une police installée sur votre ordinateur
+# css: mon-style.css              # feuille de style ajoutée après le thème
 signataire:
   nom: Prénom Nom
   titre: Expert en évaluation immobilière

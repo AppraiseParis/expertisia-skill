@@ -31,20 +31,14 @@
   "cave": 1,
   "occupation": "libre",
   "loyer_marche_m2_mensuel": 32,
-  "nature": "appartement"
- },
- "decotes": {
-  "bruit": {
-   "valeur": -0.03,
-   "justification": "Rue passante, double vitrage ancien côté rue."
-  },
-  "luminosite": {
-   "valeur": -0.04,
-   "justification": "Séjour au nord, immeuble en face à 12 m."
-  },
-  "exposition": {
-   "valeur": -0.02,
-   "justification": "Orientation nord."
+  "nature": "appartement",
+  "bruit": "modere",
+  "luminosite": "faible",
+  "exposition": "nord",
+  "observations": {
+   "bruit": "Rue passante, double vitrage ancien côté rue.",
+   "luminosite": "Séjour au nord, immeuble en face à 12 m.",
+   "exposition": "Orientation nord."
   }
  },
  "droit": {

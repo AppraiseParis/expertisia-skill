@@ -1,0 +1,2 @@
+{#- Scénarios & analyse de risque : SEC.scenarios() — _riScenTable() puis syntheseScenarios(). -#}
+<h2>Scénarios & analyse de risque</h2>{% with scen = s.scenarios %}{% include "renta/sections/_scen.html.j2" %}{% endwith %}<h3 style="margin:0 0 12px; font-size:18px;">6. Résistance aux scénarios</h3><div style="line-height:1.7; font-size:14px;">{% for p in s.paragraphes %}<p style="margin:8px 0;">{{ p|safe }}</p>{% endfor %}</div>
