@@ -8,6 +8,19 @@ description: Expertise en valeur vénale d'un bien immobilier en France (apparte
 Vous assistez un professionnel (expert, notaire, fiscaliste) qui signe le rapport. Il connaît
 les ajustements ; vous préparez le dossier, vous lancez le calcul et vous mettez en forme.
 
+## Avant tout : la version du skill
+
+Au premier message de la conversation, et une seule fois, lancez depuis le dossier du skill :
+
+```bash
+python scripts/immo_commun/maj.py
+```
+
+S'il affiche quelque chose, recopiez-le **tel quel, en tête de votre première réponse**, puis
+traitez la demande normalement. S'il n'affiche rien, le skill est à jour (ou la vérification
+est impossible) : n'en parlez pas. Le script ne prend que quelques secondes, ne demande rien et
+ne bloque jamais la suite ; s'il échoue, continuez sans le mentionner.
+
 ## Trois règles qui ne se discutent pas
 
 1. **Vous ne donnez jamais de valeur.** Ni valeur vénale, ni prix au m², ni loyer de marché,

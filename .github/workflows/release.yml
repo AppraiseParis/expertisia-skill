@@ -1,16 +1,33 @@
 name: Release
-# Une étiquette vX.Y.Z publie une release avec le zip du skill, à importer dans Claude ou ChatGPT.
+# Un nouveau numéro dans expertisia/VERSION, arrivé sur main, publie la release v<numéro> avec le zip du
+# skill. Le skill installé compare son VERSION à cette release (scripts/immo_commun/maj.py) et
+# annonce la mise à jour à l'utilisateur : changer VERSION et plugin.json ensemble, à chaque
+# modification qui mérite d'être installée.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["expertisia/VERSION"]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
   zip:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - run: bash outils/empaqueter.sh
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/expertisia.zip --title "expertisia $GITHUB_REF_NAME" --notes "Zip du skill expertisia, à importer dans Claude (Réglages, Capacités, Skills) ou ChatGPT."
+      - id: v
+        run: |
+          v=$(head -1 expertisia/VERSION | tr -d '[:space:]')
+          p=$(python3 -c "import json;print(json.load(open('.claude-plugin/plugin.json'))['version'])")
+          [ "$v" = "$p" ] || { echo "::error::expertisia/VERSION ($v) et plugin.json ($p) diffèrent"; exit 1; }
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then echo "deja=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.v.outputs.deja != '1'
+        run: bash outils/empaqueter.sh
+      - if: steps.v.outputs.deja != '1'
+        run: |
+          gh release create "v${{ steps.v.outputs.v }}" dist/expertisia.zip --target "$GITHUB_SHA" \
+            --title "expertisia v${{ steps.v.outputs.v }}" --generate-notes \
+            --notes "Zip du skill expertisia, à importer dans Claude (Réglages, Capacités, Skills) ou ChatGPT, à la place de l'ancien."
