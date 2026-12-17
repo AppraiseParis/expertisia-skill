@@ -91,7 +91,7 @@ def mode_installation(skill_dir=SKILL_DIR, environ=os.environ):
     if os.path.isdir(os.path.join(skill_dir, "..", ".git")):
         return "git"
     accueil = os.path.expanduser("~")
-    dossiers = [environ.get("CLAUDE_SKILLS_DIR"), os.path.join(accueil, ".claude", "skills")]
+    dossiers = [environ.get("IMMO_SKILLS_DIR"), os.path.join(accueil, ".claude", "skills")]
     for d in dossiers:
         if d and chemin.startswith(os.path.realpath(d).replace("\\", "/") + "/"):
             return "installeur"
@@ -148,8 +148,7 @@ def derniere_version(nom):
 
 
 def _cache_chemin(nom):
-    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
-    return os.path.join(base, "immo-skills", f"maj-{nom}.json")
+    return os.path.join(os.path.expanduser("~"), ".cache", "immo-skills", f"maj-{nom}.json")
 
 
 def _lire_cache(nom, maintenant):

@@ -79,7 +79,7 @@ class TestMessage(unittest.TestCase):
         p = faux_skill(os.path.join(self.tmp, ".claude", "plugins", "cache", "x"))
         self.assertEqual(M.mode_installation(p, {}), "plugin")
         s = faux_skill(os.path.join(self.tmp, "skills"))
-        self.assertEqual(M.mode_installation(s, {"CLAUDE_SKILLS_DIR": os.path.join(self.tmp, "skills")}), "installeur")
+        self.assertEqual(M.mode_installation(s, {"IMMO_SKILLS_DIR": os.path.join(self.tmp, "skills")}), "installeur")
         g = os.path.join(self.tmp, "depot")
         os.makedirs(os.path.join(g, ".git"))
         self.assertEqual(M.mode_installation(faux_skill(g), {}), "git")
