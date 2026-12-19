@@ -536,6 +536,72 @@ def population(insee):
     return ok(int(serie[der]), SRC_POP, URL_POP, str(der), evolution_5_ans_pct=evo(5), evolution_10_ans_pct=evo(10))
 
 
+SRC_DEMO = "INSEE — recensement de la population : âge, naissances et décès (API Melodi)"
+URL_DEMO = "https://api.insee.fr/melodi/data/DS_RP_POPULATION_PRINC"
+MELODI_AGE = "https://api.insee.fr/melodi/data/DS_RP_POPULATION_PRINC"
+MELODI_SH = "https://api.insee.fr/melodi/data/DS_RP_SERIE_HISTORIQUE"
+
+
+def lire_dynamique(iv, evol_an):
+    """Règles de lecture — identiques dans renta, Expertisia, AVM et les sites .immo.
+       « fragile » : la commune perd des habitants ET compte plus de 65 ans que de moins de 20 ans."""
+    if iv is None or evol_an is None:
+        return "inconnue", ""
+    declin, vieux = evol_an <= -0.003, iv >= 100
+    if declin and vieux:
+        return "fragile", "population en baisse et vieillissante : la demande future se renouvelle mal"
+    if declin:
+        return "en déclin", "la commune perd des habitants"
+    if vieux:
+        return "vieillissante", "plus de 65 ans que de moins de 20 ans, mais la population se maintient"
+    if evol_an >= 0.003:
+        return "dynamique", "population en hausse et plutôt jeune"
+    return "stable", "population stable, structure d'âge proche de la moyenne"
+
+
+@protege(SRC_DEMO, URL_DEMO)
+def demographie(insee):
+    """Indice de vieillissement (65 ans et plus pour 100 moins de 20 ans, France 2023 : 91), évolution
+       annuelle entre les deux derniers recensements, décomposée en solde naturel et solde migratoire
+       apparent (variation − naissances + décès, définition INSEE). Contexte : n'entre pas dans le calcul."""
+    n = int(insee) if str(insee).isdigit() else 0
+    geo = ("ARM" if (75101 <= n <= 75120 or 69381 <= n <= 69389 or 13201 <= n <= 13216) else "COM") + f"-{insee}"
+    val = lambda o: ((o.get("measures") or {}).get("OBS_VALUE_NIVEAU") or {}).get("value")
+    A, H = {}, {}
+    for o in _get(f"{MELODI_AGE}?GEO={geo}&SEX=_T&maxResult=500").get("observations") or []:
+        di = o.get("dimensions") or {}
+        if di.get("RP_MEASURE", "POP") == "POP" and val(o) is not None:
+            A.setdefault(int(di["TIME_PERIOD"]), {})[di["AGE"]] = val(o)
+    for o in _get(f"{MELODI_SH}?GEO={geo}&maxResult=500").get("observations") or []:
+        di = o.get("dimensions") or {}
+        if di.get("OCS", "_T") == "_T" and val(o) is not None:
+            H.setdefault(int(di["TIME_PERIOD"]), {})[di["RP_MEASURE"]] = val(o)
+    ans = sorted(a for a, x in A.items() if (x.get("_T") or 0) > 0 and x.get("Y_LT20"))
+    if not ans:
+        return indisponible("aucune structure d'âge pour ce territoire", SRC_DEMO, URL_DEMO)
+    a1 = ans[-1]
+    a0 = max((a for a in ans if a < a1), default=None)
+    cur = A[a1]
+    iv = round(100 * cur["Y_GE65"] / cur["Y_LT20"])
+    iv0 = round(100 * A[a0]["Y_GE65"] / A[a0]["Y_LT20"]) if a0 else None
+    evo = sn = sm = None
+    p0, p1 = (H.get(a0) or {}).get("POP"), (H.get(a1) or {}).get("POP")
+    nai, dec = (H.get(a1) or {}).get("BRTH"), (H.get(a1) or {}).get("DEATH")
+    if a0 and p0 and p1:
+        nb, moy = a1 - a0, (p0 + p1) / 2
+        evo = (p1 / p0) ** (1 / nb) - 1
+        if nai is not None and dec is not None and (nai or dec):
+            sn = (nai - dec) / moy / nb
+            sm = (p1 - p0 - (nai - dec)) / moy / nb
+    verdict, lecture = lire_dynamique(iv, evo)
+    pc = lambda x: round(x * 100, 2) if x is not None else None
+    return ok(verdict, SRC_DEMO, URL_DEMO, f"RP {a1}", indice_vieillissement=iv, indice_vieillissement_ref=iv0,
+              annee_ref=a0, annee=a1, part_moins20_pct=round(cur["Y_LT20"] / cur["_T"] * 100, 1),
+              part_65plus_pct=round(cur["Y_GE65"] / cur["_T"] * 100, 1), evolution_an_pct=pc(evo),
+              solde_naturel_an_pct=pc(sn), solde_migratoire_an_pct=pc(sm), lecture=lecture,
+              reference_france_iv=91)
+
+
 SRC_IRL = "INSEE — indice de référence des loyers (série 001515333)"
 URL_IRL = "https://www.insee.fr/fr/statistiques/serie/001515333"
 
@@ -555,10 +621,10 @@ def irl():
 
 # ── Collecte et rubrique ─────────────────────────────────────────────────────
 PROFILS = {
-    "renta": ("taxe_fonciere", "zonage_tlv", "encadrement", "loyers_annonce", "dpe", "vacance", "population", "statistiques_dvf", "irl"),
-    "avm": ("taxe_fonciere", "dpe", "argiles", "bruit", "antennes", "statistiques_dvf", "population", "zonage_tlv", "encadrement"),
+    "renta": ("taxe_fonciere", "zonage_tlv", "encadrement", "loyers_annonce", "dpe", "vacance", "population", "demographie", "statistiques_dvf", "irl"),
+    "avm": ("taxe_fonciere", "dpe", "argiles", "bruit", "antennes", "statistiques_dvf", "population", "demographie", "zonage_tlv", "encadrement"),
     "expertisia": ("taxe_fonciere", "zonage_tlv", "encadrement", "loyers_annonce", "dpe", "argiles", "bruit", "antennes",
-                   "statistiques_dvf", "vacance", "population", "irl"),
+                   "statistiques_dvf", "vacance", "population", "demographie", "irl"),
 }
 LIBELLES = {
     "taxe_fonciere": "Taux global de taxe foncière (TFB)", "zonage_tlv": "Zone tendue (zonage TLV)",
@@ -566,7 +632,8 @@ LIBELLES = {
     "loyers_annonce": "Loyer d'annonce de la commune (référence)", "dpe": "DPE publié à l'adresse",
     "argiles": "Retrait-gonflement des argiles", "bruit": "Bruit des grandes infrastructures (Lden)",
     "antennes": "Antennes de téléphonie en service à moins de 500 m", "statistiques_dvf": "Ventes DVF de la commune (logements)",
-    "vacance": "Vacance du parc privé (LOVAC)", "population": "Population municipale", "irl": "Indice de référence des loyers",
+    "vacance": "Vacance du parc privé (LOVAC)", "population": "Population municipale",
+    "demographie": "Dynamique démographique (âge, naissances, arrivées)", "irl": "Indice de référence des loyers",
 }
 
 
@@ -582,7 +649,7 @@ def collecter(bien, profil):
         "dpe": lambda: dpe(bien.get("adresse_normalisee") or bien.get("adresse"), insee, bien.get("surface"), bien.get("numero_dpe")),
         "argiles": lambda: argiles(lat, lon), "bruit": lambda: bruit(lat, lon, dep), "antennes": lambda: antennes(lat, lon),
         "statistiques_dvf": lambda: statistiques_dvf(insee), "vacance": lambda: vacance(insee),
-        "population": lambda: population(insee), "irl": irl,
+        "population": lambda: population(insee), "demographie": lambda: demographie(insee), "irl": irl,
     }
     out = {}
     for k in PROFILS[profil]:
@@ -646,6 +713,12 @@ def texte(k, r):
     if k == "population":
         e5, e10 = d.get("evolution_5_ans_pct"), d.get("evolution_10_ans_pct")
         return f"{_nb(v)} habitants" + (f" ({_nb(e5, 1)} % sur 5 ans, {_nb(e10, 1)} % sur 10 ans)" if e5 is not None else "")
+    if k == "demographie":
+        sg = lambda x: ("+" if x is not None and x >= 0 else "") + _nb(x, 2) + " %" if x is not None else "n.c."
+        return (f"{v} : {d.get('indice_vieillissement')} personnes de 65 ans et plus pour 100 de moins de 20 ans "
+                f"(France : {d.get('reference_france_iv')}) ; population {sg(d.get('evolution_an_pct'))}/an "
+                f"{d.get('annee_ref')}-{d.get('annee')}, dont solde naturel {sg(d.get('solde_naturel_an_pct'))} "
+                f"et migratoire {sg(d.get('solde_migratoire_an_pct'))}" + (f" ({d.get('lecture')})" if d.get("lecture") else ""))
     if k == "irl":
         return f"{_nb(v, 2)}" + (f" ({_nb(d.get('glissement_annuel_pct'), 2)} % sur un an)" if d.get("glissement_annuel_pct") is not None else "")
     return str(v)
