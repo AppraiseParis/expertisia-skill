@@ -24,7 +24,7 @@ Les experts immobiliers, les notaires et les fiscalistes qui signent leurs rappo
 
 **Le choix des comparables.** Celui de l'application : ventes à 1 km sur deux ans, surface de 55 à 145 % de celle du bien, puis les 12 plus pertinentes, le quartier IRIS avant la distance. Dans Paris, les ventes viennent des fichiers DVF publics du carré de 1 km ; ailleurs, de l'API DVF du Cerema, avec des rayons croissants (1, 2 puis 5 km, puis la commune). Pour un terrain ou une maison, les ventes de terrains à bâtir du secteur sont lues à part. L'expert décoche ou recoche une vente. Avec moins de trois ventes, le moteur passe à la médiane DVF de la commune ; sans aucune donnée de prix, le calcul s'arrête et le dit.
 
-**Les données publiques.** Plan de situation et carte des comparables (Plan IGN), zonage du PLU (Géoportail de l'urbanisme), risques (Géorisques), taxe foncière, zone tendue, encadrement des loyers, loyer d'annonce de la commune, DPE publié à l'adresse, argiles, bruit, antennes, ventes de la commune, vacance, population, IRL. Chaque donnée porte sa source et sa date.
+**Les données publiques.** Plan de situation et carte des comparables (Plan IGN), zonage du PLU (Géoportail de l'urbanisme), risques (Géorisques), taxe foncière, zone tendue, encadrement des loyers, loyer d'annonce de la commune, DPE publié à l'adresse, argiles, bruit, antennes, ventes de la commune, vacance, population et son âge (dynamique démographique), IRL. Chaque donnée porte sa source et sa date.
 
 **La lecture des pièces.** Titre, certificat de surface, DPE, diagnostics, bail, PV d'assemblée, taxe foncière, plans, comptes d'exploitation : l'assistant relève les champs de `expertisia/references/fiche-lecture.yaml`, chacun avec sa page et sa citation. Le rapport montre en annexe la zone de la page d'où vient chaque information, surlignée. La liste des pièces à demander par type est dans `expertisia/references/pieces-par-type.yaml`.
 
@@ -102,6 +102,24 @@ Dites ce qui change : « change mon adresse », « voici mon nouveau logo ». Se
 | Expertisia | experts, notaires et fiscalistes | expertise en valeur vénale, onze types de biens | [AppraiseParis/expertisia-skill](https://github.com/AppraiseParis/expertisia-skill) |
 
 Les trois s'installent d'un coup depuis [AppraiseParis/immo-skills](https://github.com/AppraiseParis/immo-skills).
+
+## Ce que fait chaque skill
+
+| | Renta | AVM | Expertisia |
+|---|---|---|---|
+| Pour qui | particuliers investisseurs | agents et mandataires | experts, notaires, fiscalistes |
+| Question posée | l'investissement locatif est-il rentable ? | à quel prix mettre le bien en vente ? | quelle est la valeur vénale, défendable ? |
+| Biens | appartement, maison (immeuble lot par lot) | appartement, maison | onze types : logement, immeuble, terrain, commerce, bureaux, hôtel, exploitation, exception, rural, viager |
+| Calcul | rentabilité, crédit, fiscalité (4 régimes), revente, TRI, notation sur 100 | moteur de l'application Expertisia, réglages par questions fermées | moteur de l'application Expertisia, curseurs réglés par l'expert |
+| Méthodes de valeur | prix comparé aux ventes DVF du quartier | comparaison, capitalisation si loué | toutes celles de la Charte de l'expertise, pondérées |
+| Résultat | cash-flow, rendements, DSCR, scénarios, note | valeur, fourchette ± 8 %, prix de présentation, fiabilité | valeur vénale, fourchette, décotes justifiées, réserves |
+| Données publiques | taxe foncière, zone tendue, encadrement, loyers, DPE, vacance, population et dynamique démographique, ventes, IRL | taxe foncière, DPE, argiles, bruit, antennes, ventes, population et dynamique démographique, zone tendue, encadrement | les mêmes, plus PLU, risques, IRL |
+| Âge de la population | note : malus si plus de seniors que de jeunes | ligne de contexte | ligne de contexte |
+| Lecture des pièces | annonce | annonce, DPE, titre, plans, notes de visite | titre, diagnostics, bail, PV d'AG, plans, comptes ; extraits surlignés en annexe |
+| Rapport | PDF d'étude d'investissement + Excel | PDF d'avis de valeur + Excel | PDF de rapport d'expertise ou d'avis court + Excel |
+| Envoi par e-mail | oui, après accord | oui, au vendeur, après accord | oui, après accord |
+
+L'IA ne fixe jamais la valeur ni le loyer : elle lit les pièces et rédige, le calcul est déterministe.
 
 ## Auteur
 
@@ -340,6 +358,7 @@ Le script interroge aussi, autour du bien, des sources publiques en accès libre
 | Ventes et prix médian de la commune | statistiques DVF (data.gouv.fr) | contexte |
 | Vacance du parc privé | LOVAC (data.gouv.fr) | contexte |
 | Population et son évolution | INSEE | contexte |
+| Âge de la population : seniors (65 ans et plus) pour 100 jeunes (moins de 20 ans), évolution annuelle, soldes naturel et migratoire | INSEE, recensement (API Melodi) | contexte |
 | Indice de référence des loyers | INSEE | contexte |
 
 Chaque donnée porte sa source, son adresse web, son millésime et sa date de consultation. Un appel qui échoue est écrit « indisponible » avec la raison : le script ne comble pas le trou et continue. En dehors des usages indiqués, ces données n'entrent pas dans le calcul.
