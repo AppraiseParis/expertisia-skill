@@ -281,6 +281,9 @@ L'expert décide ; son choix va dans le dossier, avec son motif :
 des ventes déjà interrogées, sans nouvel appel. La vente décochée sort sans être remplacée, comme
 à l'écran de l'application.
 
+### Note de secteur renta.immo (facultative)
+Demandez une fois à l'expert s'il veut la note de secteur renta.immo : les critères de secteur de la notation de renta.immo (évolution de la population, âge, chômage, logements sociaux, logements vacants), calculés sur le recensement de l'INSEE. S'il la veut, ajoutez `"note_secteur": true` dans le dossier : la rubrique s'imprime. S'il veut aussi qu'elle nourrisse l'étude de marché, lancez la consigne avec `--note-secteur sortie/donnees_publiques.json` ; ses chiffres se citent alors comme données INSEE établies. Elle décrit le secteur et n'entre jamais dans la valeur : ne la présentez pas comme un ajustement.
+
 ### 5. Étude de marché
 Si vous avez une recherche web, rédigez une note sur la commune ou le quartier du bien (tendance des prix, délais de vente, tension locative, projets urbains).
 Commencez par `marche/sources.yaml` : il liste les sources à lire d'abord, par thème, portée,

@@ -602,6 +602,52 @@ def demographie(insee):
               reference_france_iv=91)
 
 
+SRC_PORTRAIT = "INSEE — recensement de la population (logement, emploi) et Filosofi (revenus), API Melodi"
+URL_PORTRAIT = "https://api.insee.fr/melodi/data/DS_RP_LOGEMENT_PRINC"
+MELODI_DATA = "https://api.insee.fr/melodi/data/"
+
+
+@protege(SRC_PORTRAIT, URL_PORTRAIT)
+def portrait(insee):
+    """Logements (propriétaires, locataires, HLM, vacance), emploi des 15-64 ans et revenus de la commune.
+       Même lecture que renta.immo et les sites .immo. Le chômage est celui DÉCLARÉ au recensement
+       (France 2023 : 11,4 %), plus haut que le taux BIT. Contexte : n'entre pas dans le calcul."""
+    n = int(insee) if str(insee).isdigit() else 0
+    geo = ("ARM" if (75101 <= n <= 75120 or 69381 <= n <= 69389 or 13201 <= n <= 13216) else "COM") + f"-{insee}"
+    val = lambda o: ((o.get("measures") or {}).get("OBS_VALUE_NIVEAU") or {}).get("value")
+    part = lambda a, b: round(a / b * 100, 1) if a is not None and b else None
+    autres = ("CARS", "BUILD_END", "NRG_SRC", "TDW", "CARPARK", "NOR", "L_STAY")
+    L, E, R, an_r = {}, {}, {}, None
+    for o in _get(f"{MELODI_DATA}DS_RP_LOGEMENT_PRINC?GEO={geo}&maxResult=10000").get("observations") or []:
+        di = o.get("dimensions") or {}
+        if di.get("RP_MEASURE") == "DWELLINGS" and all(di.get(k, "_T") == "_T" for k in autres) and val(o) is not None:
+            L.setdefault(int(di["TIME_PERIOD"]), {})[(di.get("TSH"), di.get("OCS"))] = val(o)
+    if not L:
+        return indisponible("aucune donnée de logement pour ce territoire", SRC_PORTRAIT, URL_PORTRAIT)
+    for o in _get(f"{MELODI_DATA}DS_RP_EMPLOI_LR_PRINC?GEO={geo}&maxResult=10000").get("observations") or []:
+        di = o.get("dimensions") or {}
+        if (di.get("SEX"), di.get("EDUC"), di.get("AGE"), di.get("RP_MEASURE")) == ("_T", "_T", "Y15T64", "POP") and val(o) is not None:
+            E.setdefault(int(di["TIME_PERIOD"]), {})[di["EMPSTA_ENQ"]] = val(o)
+    try:
+        for o in _get(f"{MELODI_DATA}DS_FILOSOFI_CC?GEO={geo}&maxResult=100").get("observations") or []:
+            if val(o) is not None:
+                R[(o.get("dimensions") or {}).get("FILOSOFI_MEASURE")] = val(o)
+                an_r = int((o.get("dimensions") or {}).get("TIME_PERIOD"))
+    except Exception:
+        pass  # Filosofi absent (secret statistique des petites communes) : le reste suffit
+    a = max(L)
+    x, e = L[a], E.get(max(E)) if E else {}
+    tot, rp = x.get(("_T", "_T")), x.get(("_T", "DW_MAIN"))
+    chom = part(e.get("2"), e.get("1T2"))
+    return ok(chom, SRC_PORTRAIT, URL_PORTRAIT, f"RP {a}" + (f", Filosofi {an_r}" if an_r else ""),
+              chomage_pct=chom, taux_emploi_pct=part(e.get("1"), e.get("_T")),
+              proprietaires_pct=part(x.get(("100", "DW_MAIN")), rp), locataires_pct=part(x.get(("200", "DW_MAIN")), rp),
+              locataires_hlm_pct=part(x.get(("221", "DW_MAIN")), rp), vacance_pct=part(x.get(("_T", "DW_VAC")), tot),
+              revenu_median=R.get("MED_SL"), pauvrete_pct=R.get("PR_MD60"),
+              reference_france={"chomage_pct": 11.4, "vacance_pct": 7.9, "proprietaires_pct": 57.5,
+                                "revenu_median": 25920, "pauvrete_pct": 15.9})
+
+
 SRC_IRL = "INSEE — indice de référence des loyers (série 001515333)"
 URL_IRL = "https://www.insee.fr/fr/statistiques/serie/001515333"
 
@@ -621,10 +667,10 @@ def irl():
 
 # ── Collecte et rubrique ─────────────────────────────────────────────────────
 PROFILS = {
-    "renta": ("taxe_fonciere", "zonage_tlv", "encadrement", "loyers_annonce", "dpe", "vacance", "population", "demographie", "statistiques_dvf", "irl"),
-    "avm": ("taxe_fonciere", "dpe", "argiles", "bruit", "antennes", "statistiques_dvf", "population", "demographie", "zonage_tlv", "encadrement"),
+    "renta": ("taxe_fonciere", "zonage_tlv", "encadrement", "loyers_annonce", "dpe", "vacance", "population", "demographie", "portrait", "statistiques_dvf", "irl"),
+    "avm": ("taxe_fonciere", "dpe", "argiles", "bruit", "antennes", "statistiques_dvf", "population", "demographie", "portrait", "zonage_tlv", "encadrement"),
     "expertisia": ("taxe_fonciere", "zonage_tlv", "encadrement", "loyers_annonce", "dpe", "argiles", "bruit", "antennes",
-                   "statistiques_dvf", "vacance", "population", "demographie", "irl"),
+                   "statistiques_dvf", "vacance", "population", "demographie", "portrait", "irl"),
 }
 LIBELLES = {
     "taxe_fonciere": "Taux global de taxe foncière (TFB)", "zonage_tlv": "Zone tendue (zonage TLV)",
@@ -633,7 +679,8 @@ LIBELLES = {
     "argiles": "Retrait-gonflement des argiles", "bruit": "Bruit des grandes infrastructures (Lden)",
     "antennes": "Antennes de téléphonie en service à moins de 500 m", "statistiques_dvf": "Ventes DVF de la commune (logements)",
     "vacance": "Vacance du parc privé (LOVAC)", "population": "Population municipale",
-    "demographie": "Dynamique démographique (âge, naissances, arrivées)", "irl": "Indice de référence des loyers",
+    "demographie": "Dynamique démographique (âge, naissances, arrivées)",
+    "portrait": "Logements, emploi et revenus de la commune", "irl": "Indice de référence des loyers",
 }
 
 
@@ -649,7 +696,8 @@ def collecter(bien, profil):
         "dpe": lambda: dpe(bien.get("adresse_normalisee") or bien.get("adresse"), insee, bien.get("surface"), bien.get("numero_dpe")),
         "argiles": lambda: argiles(lat, lon), "bruit": lambda: bruit(lat, lon, dep), "antennes": lambda: antennes(lat, lon),
         "statistiques_dvf": lambda: statistiques_dvf(insee), "vacance": lambda: vacance(insee),
-        "population": lambda: population(insee), "demographie": lambda: demographie(insee), "irl": irl,
+        "population": lambda: population(insee), "demographie": lambda: demographie(insee),
+        "portrait": lambda: portrait(insee), "irl": irl,
     }
     out = {}
     for k in PROFILS[profil]:
@@ -719,6 +767,13 @@ def texte(k, r):
                 f"(France : {d.get('reference_france_iv')}) ; population {sg(d.get('evolution_an_pct'))}/an "
                 f"{d.get('annee_ref')}-{d.get('annee')}, dont solde naturel {sg(d.get('solde_naturel_an_pct'))} "
                 f"et migratoire {sg(d.get('solde_migratoire_an_pct'))}" + (f" ({d.get('lecture')})" if d.get("lecture") else ""))
+    if k == "portrait":
+        pc = lambda x: "n.c." if x is None else _nb(x, 1) + " %"
+        return (f"{pc(d.get('proprietaires_pct'))} de propriétaires, {pc(d.get('locataires_pct'))} de locataires dont "
+                f"{pc(d.get('locataires_hlm_pct'))} en HLM ; {pc(d.get('vacance_pct'))} de logements vacants (France 7,9 %) ; "
+                f"chômage déclaré {pc(d.get('chomage_pct'))} (France 11,4 %)"
+                + (f" ; revenu médian {_nb(d['revenu_median'])} € par an et par unité de consommation, pauvreté "
+                   f"{pc(d.get('pauvrete_pct'))}" if d.get("revenu_median") else ""))
     if k == "irl":
         return f"{_nb(v, 2)}" + (f" ({_nb(d.get('glissement_annuel_pct'), 2)} % sur un an)" if d.get("glissement_annuel_pct") is not None else "")
     return str(v)

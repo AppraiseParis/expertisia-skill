@@ -36,6 +36,7 @@ from immo_commun import comparaison as C  # noqa: E402
 from immo_commun import dvf as D  # noqa: E402
 from immo_commun import marche as M  # noqa: E402
 from immo_commun import donnees as DP  # noqa: E402
+from immo_commun import secteur as SE  # noqa: E402
 from immo_commun import types_bien as TB  # noqa: E402
 import app_rapport as APP  # noqa: E402
 from immo_commun.rapport import euros, nombre, pct  # noqa: E402
@@ -300,6 +301,10 @@ def rapport_special(a, dos, mission, bien, norme, pub, dv_fr, APPM):
         secs["analyse_marche"] = M.rubrique(note, "expertisia")
     if pub:
         secs["donnees_publiques"] = DP.rubrique(pub)
+    if pub and dos.get("note_secteur"):  # Note de secteur renta.immo : au choix de l'expert, hors calcul
+        _ns = SE.note(pub)
+        if _ns:
+            secs["note_secteur"] = SE.rubrique(_ns)
     resultat = {"valeur_retenue": valeur, "fourchette": [bas, haut], "type": t, "methodes": methodes,
                 "profil": r.get("profilPonderation"), "fiabilite": r.get("scoreFiabilite"),
                 "fiabilite_detail": list(r.get("fiabiliteDetails") or []), "extraits": extraits, "donnees_publiques": pub,
@@ -794,6 +799,10 @@ def main(argv=None):
         secs["analyse_marche"] = M.rubrique(note, "expertisia")
     if pub:
         secs["donnees_publiques"] = DP.rubrique(pub)
+    if pub and dos.get("note_secteur"):  # Note de secteur renta.immo : au choix de l'expert, hors calcul
+        _ns = SE.note(pub)
+        if _ns:
+            secs["note_secteur"] = SE.rubrique(_ns)
     rapport = {"titre": dos.get("titre") or "Rapport d'expertise en valeur vénale",
                "sous_titre": adresse,
                "reference": mission.get("reference"), "date": dt.date.today().strftime("%d/%m/%Y"),

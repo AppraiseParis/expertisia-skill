@@ -135,7 +135,7 @@ def bloc_sources(liste):
             + "\nSi tu complètes par une recherche libre, dis-le dans la note. Ne recopie pas les contenus : cite-les.")
 
 
-def consigne(skill, secteur, bien=None, sources=None):
+def consigne(skill, secteur, bien=None, sources=None, contexte=""):
     titre, propre = CONSIGNES[skill]
     b = bien or {}
     desc = ", ".join(str(x) for x in (b.get("type"), f"{b['surface']} m²" if b.get("surface") else None) if x)
@@ -145,7 +145,7 @@ def consigne(skill, secteur, bien=None, sources=None):
         except FileNotFoundError:
             sources = []
     return (f"{COMMUN}\n\nSujet : {propre}\nSecteur : {secteur}" + (f"\nType de bien (contexte seulement) : {desc}" if desc else "")
-            + bloc_sources(sources))
+            + bloc_sources(sources) + (contexte or ""))
 
 
 def valider(m):
@@ -196,10 +196,10 @@ def rubrique(m, skill):
     return {"titre": CONSIGNES[skill][0], "blocs": blocs}
 
 
-def demander(skill, secteur, bien=None, timeout=240):
+def demander(skill, secteur, bien=None, timeout=240, contexte=""):
     cle, url, modele = X.configuration()
     corps = {"model": modele, "temperature": 0, "response_format": {"type": "json_object"},
-             "messages": [{"role": "user", "content": consigne(skill, secteur, bien)}],
+             "messages": [{"role": "user", "content": consigne(skill, secteur, bien, contexte=contexte)}],
              **(X.options("IMMO_LLM_OPTIONS_MARCHE") if os.environ.get("IMMO_LLM_OPTIONS_MARCHE") else X.options())}
     req = urllib.request.Request(url, data=json.dumps(corps).encode(),
                                  headers={"Authorization": f"Bearer {cle}", "Content-Type": "application/json"})
@@ -240,16 +240,24 @@ def main(argv=None):
     ap.add_argument("--insee", help="code INSEE de la commune, pour retenir les sources locales")
     ap.add_argument("--sortie", default="marche.json")
     ap.add_argument("--consigne-seule", action="store_true")
+    ap.add_argument("--note-secteur", metavar="DONNEES_PUBLIQUES_JSON",
+                    help="sortie/donnees_publiques.json : donne au modèle la note de secteur renta.immo (au choix de l'expert)")
     a = ap.parse_args(argv)
     bien = {"type": a.type, "surface": a.surface, "code_commune": a.insee}
+    ctx = ""
+    if a.note_secteur:
+        from . import secteur as SE
+        with open(a.note_secteur, encoding="utf-8") as f:
+            n = SE.note(json.load(f))
+        ctx = SE.contexte(n) if n else ""
     if a.consigne_seule or not os.environ.get("IMMO_LLM_API_KEY"):
         if not a.consigne_seule:
             print("Aucune clé (IMMO_LLM_API_KEY) : rien n'est demandé. Voici la consigne, à suivre dans Claude ou "
                   "ChatGPT avec la recherche web.\n")
-        print(consigne(a.skill, a.commune, bien))
+        print(consigne(a.skill, a.commune, bien, contexte=ctx))
         return
     try:
-        m = demander(a.skill, a.commune, bien)
+        m = demander(a.skill, a.commune, bien, contexte=ctx)
     except (X.ConfigurationManquante, ValueError) as e:
         sys.exit(str(e))
     with open(a.sortie, "w", encoding="utf-8") as f:

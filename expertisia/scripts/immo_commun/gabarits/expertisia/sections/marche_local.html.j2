@@ -8,11 +8,12 @@
 
 </div>
 {% endif %}
-<table class="data">
+{% if s.lignes %}<table class="data">
 {%- with lignes = s.lignes %}{% include "expertisia/sections/_lignes.html.j2" %}{% endwith %}
-</table>
+</table>{% endif %}
 {% if s.ventes %}<h3>Ventes comparables retenues <span style="font-weight:400;color:#5b6068;">({{ s.ventes|length }} retenue(s))</span></h3>
 {% if s.dispersion_html %}<p class="reserves">{{ s.dispersion_html|safe }}</p>{% endif %}
 <table class="data"><thead><tr><th>Date</th><th>Parcelle</th><th>Distance</th><th>Surface</th><th>Terrain</th><th>Annexes</th><th>Prix</th><th>€/m²</th><th>Rdt. indic.</th></tr></thead><tbody>{% for v in s.ventes %}<tr>{% for c in v %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
 <p class="reserves" style="font-size:9pt;">L'état d'entretien, la période de construction et l'identité de l'acquéreur ne figurent pas dans la source publique des mutations : ces colonnes du tableau type ne peuvent être renseignées. Le rendement indiqué est reconstitué au loyer de marché de la zone, non au loyer réel de la mutation — il situe le niveau de rendement, il ne le constate pas.</p>
 {% endif %}
+{% if s.secteur_html %}{{ s.secteur_html|safe }}{% endif %}
