@@ -16,6 +16,7 @@ import re
 import statistics
 
 from immo_commun import rapport_app as RA  # noqa: F401
+from immo_commun import secteur as SE  # noqa: E402
 from immo_commun.app_format import *  # noqa: F401,F403
 from immo_commun.app_format import ROMAINS, MOIS  # noqa: F401
 
@@ -258,6 +259,11 @@ def construire(c, forme="expertise"):
                f"{x['dependances']} dép." if x.get("dependances") else "—", fmtE(x["prix"]), f"{fmt(x['prix_m2'])} €/m²", rdt(x["prix_m2"])]
               for x in comps]
     S["marche_local"] = {"kpi": kpi, "lignes": lm_, "ventes": ventes, "dispersion_html": disp}
+    # Note de secteur renta.immo, si l'expert l'a demandée (dossier : "note_secteur": true). Hors calcul.
+    if (c.get("dos") or {}).get("note_secteur") and c.get("pub"):
+        _ns = SE.note(c["pub"])
+        if _ns:
+            S["marche_local"]["secteur_html"] = SE.html(_ns)
 
     # Méthodes
     brute = res["prix_m2_base"] * res["surface_ponderee"] + sum(f["valeur"] for f in res["forfaits"])
