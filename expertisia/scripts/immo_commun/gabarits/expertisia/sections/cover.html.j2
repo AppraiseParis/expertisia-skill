@@ -3,7 +3,7 @@
 <div class="cover">
   <div class="expert">
     {% if expert.logo %}<img src="{{ expert.logo }}" alt="" style="max-height:70px; max-width:220px; margin-bottom:8pt;"><br>{% endif %}
-    <strong>{% if expert.cabinet %}{{ expert.cabinet }}</strong><br>{{ expert.nom }}{% else %}{{ expert.nom }}</strong>{% endif %}<br>
+    {% if expert.cabinet %}<strong>{{ expert.cabinet }}</strong><br>{% if expert.nom %}{{ expert.nom }}<br>{% endif %}{% elif expert.nom %}<strong>{{ expert.nom }}</strong><br>{% endif %}
     {{ expert.qualite }}<br>
     {% if expert.qualifications %}{{ expert.qualifications }}<br>{% endif %}
     {% if expert.adresse %}{{ expert.adresse }}<br>{% endif %}
