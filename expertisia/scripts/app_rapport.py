@@ -21,6 +21,17 @@ from immo_commun.app_format import *  # noqa: F401,F403
 from immo_commun.app_format import ROMAINS, MOIS  # noqa: F401
 
 # ── construction ────────────────────────────────────────────────────────────
+
+# libellés du formulaire de l'application (T.br, T.hsp, app.html)
+BRUIT = {"calme": "Calme", "modere": "Modéré", "fort": "Élevé"}
+HSP = {"bas": "<2.50m", "standard": "Standard", "haut": ">2.80m", "treshaut": ">3.20m"}
+LUMI = {"faible": "Faible", "moyenne": "Moyenne", "bonne": "Bonne", "excellente": "Excellente"}
+ETAT = {"neuf": "Neuf / Refait premium", "tresbon": "Très bon état", "bon": "Bon état", "moyen": "À rafraîchir",
+        "renover": "À rénover", "lourd": "Rénovation lourde"}
+VAV = {"aucun": "Aucun", "modere": "Modéré", "fort": "Fort"}
+COTE = {"cour": "Sur cour", "rue": "Sur rue", "mixte": "Traversant"}
+EXPO = {"nord": "Nord", "est": "Est", "sud": "Sud", "ouest": "Ouest", "traversant": "Traversant"}
+
 def construire(c, forme="expertise"):
     """`c` : les variables de expertise.main() au moment d'écrire rapport.json."""
     dos, mission, bien, norme, res = c["dos"], c["mission"], c["bien"], c["norme"], c["res"]
@@ -180,12 +191,17 @@ def construire(c, forme="expertise"):
     ter = next((a for a in annexes if re.search(r"balcon|terrasse|loggia", a["libelle"], re.I)), None)
     lot = [["Surface Carrez" if bien["type"] == "appartement" else "Surface habitable", f"{brut(surf)} m²"],
            ["Pièces / Chambres", f"{bien.get('pieces') or '—'} / {bien.get('chambres') or '—'}"],
-           ["État général", opt("etat")], ["DPE", esc(bien.get("dpe") or "—")], ["Vue", opt("vue")],
-           ["Vis-à-vis", opt("vis_a_vis")], ["Côté", opt("cote")],
+           ["État général", esc(ETAT.get(bien.get("etat"), opt("etat")))], ["DPE", esc(bien.get("dpe") or "—")], ["Vue", opt("vue")],
+           ["Vis-à-vis", esc(VAV.get(bien.get("vis_a_vis"), opt("vis_a_vis")))],
+           ["Côté", esc(COTE.get(bien.get("cote"), opt("cote")))],
+           ["Hauteur sous plafond", esc(HSP.get(bien.get("hauteur"), bien.get("hauteur") or "—"))],
            ["Parking", oui(bien.get("parking"))], ["Cave", oui(bien.get("cave"))],
            ["Terrasse / Balcon", f"{brut(ter['surface'])} m²" if ter else "—"]]
-    # appréciations de l'expert qui décrivent le lot (bruit, luminosité, exposition), après le DPE comme dans l'appli
-    lot[4:4] = [[l["item"].capitalize(), esc(l["justification"])] for l in c["l_dec"] if not l.get("total")]
+    # exposition, luminosité et bruit après le DPE, comme _lotTable() (app.html) : la description
+    # saisie, pas la justification du curseur (qui figure au tableau des ajustements)
+    lot[4:4] = [["Exposition", esc(EXPO.get(bien.get("exposition"), bien.get("exposition") or "—"))],
+                ["Luminosité", esc(LUMI.get(bien.get("luminosite"), bien.get("luminosite") or "—"))],
+                ["Bruit", esc(BRUIT.get(bien.get("bruit"), bien.get("bruit") or "—"))]]
     pond_l = [["Surface habitable (Carrez)" if bien["type"] == "appartement" else "Surface habitable", f"{brut(surf)} m²", "1,00", f"{brut(surf)} m²"]]
     pond_l += [[esc(a["libelle"]), f"{brut(a['surface'])} m²", virgule(a["coef"], 2), f"{brut(a['surface_ponderee'])} m²"] for a in annexes]
     diag = []

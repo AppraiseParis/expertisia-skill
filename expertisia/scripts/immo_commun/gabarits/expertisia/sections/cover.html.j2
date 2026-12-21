@@ -9,7 +9,7 @@
     {% if expert.adresse %}{{ expert.adresse }}<br>{% endif %}
     {% if expert.profil %}{{ expert.mentions }}{% endif %}
   </div>
-  <h1>{{ s.titre }}<br>d'un {{ s.type_bien }}<br>sis {{ s.adresse }}</h1>
+  <h1>{{ s.titre }}<br>{{ "d'une" if s.type_bien.startswith("maison") else "d'un" }} {{ s.type_bien }}<br>{{ "sise" if s.type_bien.startswith("maison") else "sis" }} {{ s.adresse }}</h1>
   <div>
     <p><strong>Type de rapport</strong> : {{ s.type_rapport }}</p>
     <p><strong>Finalité</strong> : {{ s.finalite }}</p>
