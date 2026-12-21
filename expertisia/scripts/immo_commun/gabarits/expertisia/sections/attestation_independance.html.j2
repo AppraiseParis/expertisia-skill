@@ -13,7 +13,7 @@
   <tr><th>Expert ayant visité le bien</th><td>{% if visiteur %}{{ visiteur }}{% else %}<em>à compléter</em>{% endif %}</td></tr>
   {% if s.date_visite %}<tr><th>Date de visite</th><td>{{ s.date_visite }}</td></tr>{% endif %}
   <tr><th>Trace de la visite</th><td>{{ s.trace or "Non" }}</td></tr>
-  <tr><th>Valeur et rapport établis par</th><td>{{ expert.nom }}</td></tr>
+  <tr><th>Valeur et rapport établis par</th><td>{% if expert.nom %}{{ expert.nom }}{% else %}<em>à compléter</em>{% endif %}</td></tr>
   <tr><th>Travaux confiés à des tiers</th><td>Aucun</td></tr>
   <tr><th>Outils automatisés</th><td>{{ s.outils }}</td></tr>
 </table>

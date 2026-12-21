@@ -715,7 +715,7 @@ class TestFormatAppli(unittest.TestCase):
         self.assertEqual(e["qualifications"], "Assurance RC professionnelle : Assureur Z, contrat n° 42 · Agrément Y")
         self.assertEqual(e["mentions"], "SIRET 123 · 01 · a@x.fr")
         vide = RA.bloc_expert({})
-        self.assertTrue(vide["nom"].startswith("[Nom de l'expert"))
+        self.assertIsNone(vide["nom"])  # pas de repère entre crochets sans profil
         self.assertEqual((vide["qualifications"], vide["adresse"], vide["mentions"]), ("", "", ""))
 
     def test_gabarit_avis_se_rend(self):

@@ -62,7 +62,8 @@ def bloc_expert(marque):
     cabinet (Paramètres › Votre cabinet, state.profilCabinet) et se lit comme lui :
     cabinet = raison sociale ; nom de l'expert ; qualité ; qualifications = assurance RC professionnelle
     puis agrément ou certification, séparés par « · » ; adresse ; mentions (à défaut : SIRET, téléphone,
-    e-mail). Sans nom d'expert, l'appli imprime un repère à compléter ; le skill fait de même."""
+    e-mail). Sans nom d'expert (profil refusé ou non renseigné), la page de garde n'imprime pas de repère
+    entre crochets : l'attestation porte « à compléter », comme la visite."""
     sig = marque.get("signataire") or {}
     a = marque.get("assurance") or {}
     if isinstance(a, dict):
@@ -80,7 +81,7 @@ def bloc_expert(marque):
     nom = _txt(sig.get("nom"))
     profil = bool(nom)
     return {"logo": data_uri(marque.get("logo")), "cabinet": _txt(marque.get("nom")) or None,
-            "nom": nom or "[Nom de l'expert — profil de marque, signataire]", "signataire": nom or None,
+            "nom": nom or None, "signataire": nom or None,
             "qualite": (_txt(sig.get("titre")) if profil else "") or "Expert en évaluation immobilière",
             "qualifications": qualifs if profil else "", "adresse": _txt(marque.get("adresse")) if profil else "",
             "mentions": mentions if profil else "", "profil": profil, "marque": _txt(marque.get("nom")) or None}
