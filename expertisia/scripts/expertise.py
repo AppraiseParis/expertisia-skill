@@ -169,7 +169,7 @@ def moteur_application(a, dos, bien, pub, date_valeur):
     """Valeur du moteur de l'application pour ce dossier.
 
     Ventes : celles fournies par l'utilisateur (`dvf_fichiers`, `terrains_fichiers`), sinon, dans Paris, les
-    lignes DVF du carré de 1 km (base interne de l'application), sinon l'API DVF du Cerema."""
+    lignes DVF autour du bien (1 km au plus), sinon l'API DVF du Cerema."""
     base = os.path.dirname(os.path.abspath(a.dossier))
     absolu = lambda c: c if os.path.isabs(c) else os.path.join(base, c)  # noqa: E731
     fournis = (dos.get("dvf_fichiers") or dos.get("dvf_csv") or []) + (dos.get("terrains_fichiers") or [])
@@ -757,7 +757,7 @@ def main(argv=None):
                      l["justification"] + (" — non-cumul avec un facteur corrélé" if l["non_cumul"] else "")] for l in l_dec],
          "largeurs": [0.13, 0.17, 0.08, 0.08, 0.11, 0.43]}] if l_dec else [
         {"type": "texte", "texte": "Aucun curseur de décote ou de surcote n'est déplacé."}]
-    perim = ("à moins de 1 km, des deux dernières années (base DVF interne)" if inf.get("route") == "base" else
+    perim = ("autour du bien (cercle élargi jusqu'à 30 ventes semblables, 1 km au plus), des deux dernières années (fichiers publics DVF)" if inf.get("route") == "base" else
              ("dans la commune" if inf.get("rayon") == "commune" else f"dans un rayon de {inf.get('rayon')} km")
              + " (API DVF du Cerema, rayons croissants jusqu'à trois ventes)")
     secs["marche"]["blocs"].insert(1, {"type": "texte", "texte":

@@ -188,13 +188,15 @@ class ChoixDesVentes(unittest.TestCase):
         b = self.d["bien"]
         out, _ec = S.ventes_rayon(self.d["lignes_base"], b["lat"], b["lon"], b["type"], b["surface"], self.now)
         self.assertEqual(out, self.d["attendu_route"])
+        self.assertEqual(out.total, self.d["attendu_ecran"]["total"])   # tout le kilomètre, pas le cercle
 
     def test_filtre_iris_score_plafond(self):
         b, att = self.d["bien"], self.d["attendu_ecran"]
         iris = S.iris_autour(b["lat"], b["lon"], self.d["iris"])
         self.assertEqual(iris["sujet"], att["sujet"])
         self.assertEqual(sorted(iris["voisins"]), att["voisins"])
-        arr = _copie(self.d["attendu_route"])
+        arr = S.Ventes(_copie(self.d["attendu_route"]))
+        arr.total = att["total"]
         for i, c in enumerate(arr):
             c["_key"] = f"{c['datemut']}|{c['valeurfonc']}|{c['sbati']}|{c.get('l_adresse') or i}"
             c["_selected"] = True

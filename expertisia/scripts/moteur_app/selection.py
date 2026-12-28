@@ -1,17 +1,17 @@
 """Choix des ventes de comparaison, tel que l'application le fait, porté ligne pour ligne.
 
 Chemin de l'application pour un logement à Paris :
-1. la base DVF interne (`ops/refresh-dvf.py`) ne garde que les ventes d'un seul logement,
-   d'un prix au m² entre 2 000 et 40 000 €, géolocalisées et datées ;
-2. la route `/api/dvf-comparables` lit les ventes du même type à moins de 1 000 m, de surface
-   entre 55 % et 145 % de celle du bien, des deux dernières années ; au-delà de 10 ventes,
-   celles sous 40 % de la médiane du voisinage sont écartées ;
+1. `_ventesNettoyer` ne garde que les ventes d'un seul logement, d'un prix au m² entre 2 000 et
+   40 000 €, géolocalisées et datées ;
+2. `_ventesEnLigne` part du bien et élargit le cercle jusqu'à 30 ventes semblables (même type,
+   surface à ±15 %, moins de deux ans), 1 000 m au plus. Dans ce cercle, elle garde les ventes de
+   surface entre 55 % et 145 % de celle du bien ; au-delà de 10 ventes, celles sous 40 % de la
+   médiane sont écartées ;
 3. l'écran (`_autoFilterDvfComps`) décoche ce qui sort des seuils (surface, prix au m² aberrant,
    distance, ancienneté), rattache chaque vente à son IRIS, la note (`_compPertinence`) et ne
    coche que les 12 plus pertinentes ; la liste est plafonnée à 100 (`_compsPlafonner`).
 
-Ici, la seule différence est la source des lignes : l'application lit sa copie de DVF, le skill
-interroge en ligne le même fichier publié (DVF géolocalisées, data.gouv.fr).
+L'application et le skill lisent en ligne le même fichier publié (DVF géolocalisées, data.gouv.fr).
 """
 import datetime as dt
 import json
@@ -26,11 +26,11 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .js import arrondi, date_locale, date_parse, parse_float, parse_int, to_fixed, vrai
 
-# JS (functions/api/dvf-comparables.js)
+# JS (_ventesEnLigne)
 EPOCH = dt.date(2021, 1, 1)
 EPOCH_MS = 1609459200000.0          # Date.UTC(2021, 0, 1)
 R_TERRE = 6371000
-MAX_ROWS = 600
+SEMBLABLES, ECART_SURF, RECENTES = 30, 0.15, 2 * 365.25   # JS : _VENTES_SEMBLABLES…
 SEUIL_PRIX_BAS = 0.40
 MIN_REF = 10
 
@@ -93,7 +93,7 @@ def _f(v):
         return None
 
 
-# JS (ops/refresh-dvf.py, étape ①) — lignes de la base DVF interne
+# JS (_ventesNettoyer) — ventes recomposées depuis les fichiers DVF
 def lignes_base(lignes_dvf):
     """Recompose les mutations comme le chargement de la base de l'application."""
     per_mut = {}
@@ -154,50 +154,54 @@ def _mediane(v):
     return a[m] if len(a) % 2 else (a[m - 1] + a[m]) / 2
 
 
-# JS : _fetchDvfLocal + functions/api/dvf-comparables.js
+class Ventes(list):
+    """Ventes lues, avec `total` : celles de taille proche dans tout le rayon (profondeur du marché)."""
+    total = None
+
+
+# JS : _fetchDvfLocal, _ventesEnLigne (application 2.32.0)
 def ventes_rayon(rows, lat, lon, type_bien, surface, maintenant_ms, annees=2, rayon=1000):
     s_min, s_max = arrondi(surface * 0.55), arrondi(surface * 1.45)
     t = 1 if str(type_bien).lower().startswith("mai") else 0
     d_lat = rayon / 111320
     d_lon = rayon / (111320 * math.cos(lat * math.pi / 180))
     d_min = math.floor((maintenant_ms - annees * 365.25 * 86400000 - EPOCH_MS) / 86400000)
-    lues = [(r["lat"], r["lon"], i, r) for i, r in enumerate(rows) if r["lat"] is not None and r["lon"] is not None
-            and lat - d_lat <= r["lat"] <= lat + d_lat and lon - d_lon <= r["lon"] <= lon + d_lon
-            and r["t"] == t and s_min <= r["s"] <= s_max and r["d"] >= d_min]
-    # La requête n'a pas d'ORDER BY : la base la parcourt par son index (lat, lon) — c'est le plan
-    # que choisit SQLite sur ce schéma — et LIMIT 600 garde les lignes les plus au sud du carré.
-    # En ville dense (Paris : ~2 000 candidates à 1 km), la sélection de l'application ne voit
-    # donc qu'une partie des ventes. Reproduit tel quel.
-    lues = [x[3] for x in sorted(lues, key=lambda x: (x[0], x[1], x[2]))[:MAX_ROWS]]
-    # 2.27.0 : seconde lecture, ventes du même immeuble (≤ memeImmeubleM) hors de la bande de surface
-    im = F["memeImmeubleM"]
-    i_lat, i_lon = im / 111320, im / (111320 * math.cos(lat * math.pi / 180))
-    imm = [(r["lat"], r["lon"], i, r) for i, r in enumerate(rows) if r["lat"] is not None and r["lon"] is not None
-           and lat - i_lat <= r["lat"] <= lat + i_lat and lon - i_lon <= r["lon"] <= lon + i_lon
-           and r["t"] == t and r["d"] >= d_min and (r["s"] < s_min or r["s"] > s_max)]
-    imm = [x[3] for x in sorted(imm, key=lambda x: (x[0], x[1], x[2]))[:MAX_ROWS]]
-    out = []
-    for r, est_imm in [(r, False) for r in lues] + [(r, True) for r in imm]:
+    d_rec = math.floor((maintenant_ms - RECENTES * 86400000 - EPOCH_MS) / 86400000)
+    toutes = []
+    for r in rows:
+        if (r["lat"] is None or r["lon"] is None or r["t"] != t or r["d"] < d_min
+                or not (lat - d_lat <= r["lat"] <= lat + d_lat and lon - d_lon <= r["lon"] <= lon + d_lon)):
+            continue
         dist = _hav(lat, lon, r["lat"], r["lon"])
-        if dist > rayon or (est_imm and dist > im):
+        if dist <= rayon:
+            toutes.append((dist, r))
+    toutes.sort(key=lambda x: (x[0], x[1]["lat"], x[1]["lon"], x[1]["d"], x[1]["p"], x[1]["s"]))
+    # Le cercle s'arrête à la 30e vente semblable (surface ±15 %, moins de deux ans), `rayon` au plus.
+    semblables = [d for d, r in toutes if abs(r["s"] - surface) <= surface * ECART_SURF and r["d"] >= d_rec]
+    cercle = semblables[SEMBLABLES - 1] if len(semblables) > SEMBLABLES else rayon
+    im = F["memeImmeubleM"]   # 2.27.0 : ventes du même immeuble gardées quelle que soit leur surface
+    total = sum(1 for d, r in toutes if s_min <= r["s"] <= s_max or d <= im)
+    out = Ventes()
+    for dist, r in toutes:
+        if not (s_min <= r["s"] <= s_max and dist <= cercle) and dist > im:
             continue
         out.append({"valeurfonc": r["p"], "sbati": r["s"], "nombre_pieces_principales": r["r"],
                     "datemut": (EPOCH + dt.timedelta(days=r["d"])).isoformat(),
                     "codtypbien": "111" if r["t"] == 1 else "121",
                     "libtypbien": "UNE MAISON" if r["t"] == 1 else "UN APPARTEMENT",
                     "l_idpar": [r["cc"] + (r["cv"] or "")], "l_adresse": r["nv"] or None,
-                    "_lat": r["lat"], "_lon": r["lon"], "_distanceM": arrondi(dist), "_src": "d1"})
-    out.sort(key=lambda c: c["_distanceM"])
+                    "_lat": r["lat"], "_lon": r["lon"], "_distanceM": arrondi(dist), "_src": "geo-dvf"})
     ecartes = []
     if len(out) >= MIN_REF:
         med = _mediane([c["valeurfonc"] / c["sbati"] for c in out])
         seuil = arrondi(SEUIL_PRIX_BAS * med)
-        garde = []
+        garde = Ventes()
         for c in out:
             (ecartes if (c["valeurfonc"] / c["sbati"]) < seuil else garde).append(c)
         out = garde
     if len(out) < 3:   # l'application bascule alors sur une autre source : hors du périmètre porté
         return None, ecartes
+    out.total = total
     return out, ecartes
 
 
@@ -398,7 +402,7 @@ def filtrer(arr, surface_bien, f, iris, maintenant_ms, label=None):
 
 # JS : _compsPlafonner — la liste garde les 100 ventes les plus pertinentes
 def plafonner(arr, surface, is_appart, iris, maintenant_ms):
-    total = len(arr)
+    total = getattr(arr, "total", None) or len(arr)
     for c in arr:
         if not c.get("_iris"):
             _quartier(c, iris)
@@ -533,13 +537,13 @@ def tendance_secteur(lat, lon, insee, type_bien, maintenant_ms, en_ligne=True):
     return borne_tendance(rate), source
 
 
-# ── Ventes hors de la base interne : API DVF du Cerema ───────────────────────
-# L'application lit ses ventes dans sa base interne (Paris intra-muros) ; ailleurs, ou si la base
+# ── Ventes hors de Paris : API DVF du Cerema ───────────────────────
+# L'application lit ses ventes dans les fichiers DVF (Paris intra-muros) ; ailleurs, ou si la lecture
 # rend moins de trois ventes, elle interroge l'API DVF du Cerema avec une cascade de rayons et
 # d'années (`fetchDvfComparables`). Même cascade ici, même source en ligne.
 
 CEREMA = "https://apidf-preprod.cerema.fr/dvf_opendata"
-PARIS_BASE = (48.80, 48.92, 2.20, 2.48)   # JS : dvf-comparables.js, périmètre de la base interne
+PARIS_BASE = (48.80, 48.92, 2.20, 2.48)   # JS : _ventesEnLigne, périmètre lu dans les fichiers de Paris
 
 
 def dans_base_interne(lat, lon):
@@ -584,14 +588,19 @@ def _haversine_m(lat1, lon1, lat2, lon2):
 
 
 def geomutations_cerema(loc, annee, codtype, s_min, s_max):
-    """Une année de l'API `geomutations` (première page de 500, comme l'application)."""
-    j = _cerema_json(f"{CEREMA}/geomutations/?{loc}&anneemut={annee}&codtypbien={codtype}&libnatmut=Vente"
+    """Une année de l'API `geomutations`, par pages de 500 (4 au plus, comme l'application)."""
+    url = (f"{CEREMA}/geomutations/?{loc}&anneemut={annee}&codtypbien={codtype}&libnatmut=Vente"
                      f"&sbati_min={s_min}&sbati_max={s_max}&page_size=500")
+    j = _cerema_json(url)
     if not j:
         print(f"[DVF] {loc} {annee} : pas de réponse", file=sys.stderr)
         return []
+    feats = list(j.get("features") or j.get("results") or [])
+    for p in range(2, min(4, math.ceil((j.get("count") or 0) / 500)) + 1):
+        s = _cerema_json(f"{url}&page={p}") or {}
+        feats += s.get("features") or s.get("results") or []
     out = []
-    for f in j.get("features") or j.get("results") or []:
+    for f in feats:
         props = f.get("properties") or f
         cen = _centroide(f.get("geometry"))
         out.append({**props, "_lon": cen[0] if cen else None, "_lat": cen[1] if cen else None})
