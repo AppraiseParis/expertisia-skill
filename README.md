@@ -10,11 +10,29 @@ Expertisia conduit une expertise en valeur vénale, de la lecture des pièces au
 
 Les experts immobiliers, les notaires et les fiscalistes qui signent leurs rapports : succession, donation, IFI, partage, divorce, contentieux.
 
+## Le rapport en images
+
+Rapport du dossier d'exemple `expertisia/exemples/dossier-exemple.json`, un trois-pièces fictif à Paris 11e, avec un certificat de surface fictif. Les ventes et les données publiques sont réelles. Cliquez pour agrandir.
+
+<table>
+<tr>
+<td width="33%" valign="top"><a href="docs/captures/environnement.jpg"><img src="docs/captures/environnement.jpg" alt="Plan de situation avec les ventes comparables, risques, urbanisme et bruit"></a></td>
+<td width="33%" valign="top"><a href="docs/captures/ajustements.png"><img src="docs/captures/ajustements.png" alt="Tableau des ajustements : facteur, pourcentage, impact en euros, justification"></a></td>
+<td width="33%" valign="top"><a href="docs/captures/extraits.png"><img src="docs/captures/extraits.png" alt="Extrait d'une pièce avec la surface surlignée"></a></td>
+</tr>
+<tr>
+<td valign="top"><b>La situation</b> : le bien et les ventes retenues sur le Plan IGN, les risques, l'urbanisme, le bruit.</td>
+<td valign="top"><b>Les ajustements</b> : chaque curseur avec son pourcentage, son effet en euros et sa justification.</td>
+<td valign="top"><b>Les extraits</b> : la surface retenue, surlignée dans la pièce d'où elle vient.</td>
+</tr>
+</table>
+
+
 ## Ce que fait le skill
 
 **Les biens.** Onze types, ceux de l'application : appartement, maison, immeuble de rapport en bloc, terrain à bâtir, murs de commerce (boutique, moyenne et grande surface, centre commercial, retail park, entrepôt, local d'activité), bureaux, murs d'hôtel, murs d'EHPAD, de clinique ou de résidence gérée, bien d'exception, bien rural, viager. Une maison sans valeur d'usage peut s'évaluer en récupération foncière (terrain nu moins démolition). Studio, duplex, triplex, loft et souplex comptent comme appartements (loft et souplex marqués atypiques), pavillon et villa comme maisons. Tout autre type est refusé, avec la liste des types calculés.
 
-**Le calcul.** C'est le moteur de l'application Expertisia 2.26.1, recopié en Python dans `expertisia/scripts/moteur_app/`, pour tous les types. Sur les 100 cas de test de l'application et les 8 dossiers d'exemple, le résultat est identique à l'euro et sur l'objet complet rendu par le moteur. Il n'y a pas d'autre calcul dans le skill.
+**Le calcul.** C'est le moteur de l'application Expertisia 2.28.7, recopié en Python dans `expertisia/scripts/moteur_app/`, pour tous les types. Sur les 100 cas de test de l'application et les 8 dossiers d'exemple, le résultat est identique à l'euro et sur l'objet complet rendu par le moteur. Il n'y a pas d'autre calcul dans le skill.
 
 **Les méthodes.** Celles de la Charte de l'expertise, type par type (tableau « Biens couverts » plus bas) : comparaison directe, capitalisation du revenu, coût de remplacement (sol + construction), compte à rebours promoteur, méthode hôtelière, somme des composantes pour un bien rural, actualisation des flux (DCF) pour un bien de rapport, en recoupement ou en méthode principale. Le droit évalué peut être la pleine propriété, la nue-propriété, l'usufruit (viager ou temporaire), un droit d'usage et d'habitation, une indivision ou un bail à construction ; le barème de l'article 669 du CGI s'applique au démembrement.
 
@@ -111,7 +129,7 @@ Les trois s'installent d'un coup depuis [AppraiseParis/immo-skills](https://gith
 |---|---|---|---|
 | Pour qui | particuliers investisseurs | agents et mandataires | experts, notaires, fiscalistes |
 | Question posée | l'investissement locatif est-il rentable ? | à quel prix mettre le bien en vente ? | quelle est la valeur vénale, défendable ? |
-| Biens | appartement, maison (immeuble lot par lot) | appartement, maison | onze types : logement, immeuble, terrain, commerce, bureaux, hôtel, exploitation, exception, rural, viager |
+| Biens | appartement, maison, immeuble, commerce, bureaux | appartement, maison | onze types : logement, immeuble, terrain, commerce, bureaux, hôtel, exploitation, exception, rural, viager |
 | Calcul | rentabilité, crédit, fiscalité (4 régimes), revente, TRI, notation sur 100 | moteur de l'application Expertisia, réglages par questions fermées | moteur de l'application Expertisia, curseurs réglés par l'expert |
 | Méthodes de valeur | prix comparé aux ventes DVF du quartier | comparaison, capitalisation si loué | toutes celles de la Charte de l'expertise, pondérées |
 | Résultat | cash-flow, rendements, DSCR, scénarios, note | valeur, fourchette ± 8 %, prix de présentation, fiabilité | valeur vénale, fourchette, décotes justifiées, réserves |
@@ -119,7 +137,7 @@ Les trois s'installent d'un coup depuis [AppraiseParis/immo-skills](https://gith
 | Âge de la population | note : malus si plus de seniors que de jeunes | ligne de contexte | ligne de contexte |
 | Logements, emploi, revenus (INSEE) | note : chômage réel, malus si chômage ou vacance élevés | ligne de contexte | ligne de contexte |
 | Note de secteur renta.immo | dans la note sur 100 | rubrique facultative, au choix de l'agent | rubrique facultative, au choix de l'expert |
-| Lecture des pièces | annonce | annonce, DPE, titre, plans, notes de visite | titre, diagnostics, bail, PV d'AG, plans, comptes ; extraits surlignés en annexe |
+| Lecture des pièces | annonce, dossier d'investisseur | annonce, DPE, titre, plans, notes de visite | titre, diagnostics, bail, PV d'AG, plans, comptes ; extraits surlignés en annexe |
 | Rapport | PDF d'étude d'investissement + Excel | PDF d'avis de valeur + Excel | PDF de rapport d'expertise ou d'avis court + Excel |
 | Envoi par e-mail | oui, après accord | oui, au vendeur, après accord | oui, après accord |
 
