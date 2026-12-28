@@ -10,7 +10,7 @@ L'application interroge un service privé (équipements à pied, desserte en tra
 
 ## 2. Les données lues le jour du calcul
 
-Tendance du secteur, loyers d'annonce de l'État (DHUP), zonage, risques, IRIS : l'application les lit le jour où l'adresse est saisie, le skill le jour où il calcule. Les ventes suivent la même règle. Dans Paris, l'application lit sa base DVF interne ; le skill lit les mêmes ventes publiques dans les fichiers DVF du carré de 1 km autour du bien. Ailleurs, les deux interrogent l'API DVF du Cerema avec la même cascade de rayons (1, 2 puis 5 km, puis la commune). Une base qui n'a pas été mise à jour le même jour peut rendre une vente de plus ou de moins.
+Tendance du secteur, loyers d'annonce de l'État (DHUP), zonage, risques, IRIS : l'application les lit le jour où l'adresse est saisie, le skill le jour où il calcule. Les ventes suivent la même règle. Dans Paris, l'application et le skill lisent les mêmes fichiers publics DVF autour du bien, avec la même règle de choix. Ailleurs, les deux interrogent l'API DVF du Cerema avec la même cascade de rayons (1, 2 puis 5 km, puis la commune). Une nouvelle parution entre les deux lectures peut changer une vente.
 
 Pour qu'une relance donne le même chiffre, le skill garde ce qu'il a lu dans le dossier de sortie (`dvf-application.json`, `cerema.json`) et le relit.
 

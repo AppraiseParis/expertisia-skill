@@ -172,9 +172,9 @@ Les tests le vérifient (`tests/test_moteur_app.py`, `tests/test_expertisia.py`)
 - le 10 rue Oberkampf tel que l'application l'a calculé, ventes figées : 595 233 € après la grille, à l'euro ;
 - le choix des ventes sur les mêmes lignes DVF : les ventes gardées, leur score et les 12 retenues sont ceux de l'application.
 
-Deux comportements de l'application sont reproduits tels quels, parce qu'ils changent la valeur :
+Deux règles de l'application sont reproduites telles quelles, parce qu'elles changent la valeur :
 
-- la recherche des ventes à 1 km s'arrête à 600 lignes, sans ordre imposé ; la base les rend dans l'ordre de son index (latitude, longitude), si bien qu'en ville dense seule la partie sud du carré est lue ;
+- la recherche des ventes part du bien et élargit le cercle jusqu'à réunir 30 ventes semblables (même type, surface à ±15 %, moins de deux ans), 1 km au plus ;
 - pour un bien libre, la capitalisation de contrôle prend le loyer d'annonce de la DHUP, lu pour un T1-T2 quel que soit le nombre de pièces du bien.
 
 Ce qui sépare encore le skill de l'application (emplacement chiffré, données lues le jour du calcul, réglages du cabinet, annonces en vente, lecture des pièces) est détaillé dans [expertisia/ECARTS-APPLICATION.md](expertisia/ECARTS-APPLICATION.md).

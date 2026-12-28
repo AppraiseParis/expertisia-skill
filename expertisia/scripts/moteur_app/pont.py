@@ -6,8 +6,7 @@ fabrique ces trois entrées à partir du dossier JSON du skill et des données p
 fonctions de chargement de l'application (citées en tête de chaque fonction). Tous les types de bien
 passent par ce moteur, sans autre calcul.
 
-Ventes : comme l'application, la base DVF interne dans Paris (émulée par les lignes geo-dvf du carré
-de 1 km), sinon l'API DVF du Cerema en cascade de rayons (1, 2, 5 km, commune). Hors ligne, les
+Ventes : comme l'application, les fichiers geo-dvf autour du bien dans Paris (1 km au plus), sinon l'API DVF du Cerema en cascade de rayons (1, 2, 5 km, commune). Hors ligne, les
 lignes fournies rejouent l'une ou l'autre route.
 
 Ce qui diffère de l'application, et seulement cela :
@@ -544,8 +543,8 @@ def terrains(bien, f, maintenant_ms, lignes_dvf=None, en_ligne=True):
 # ── Ventes ───────────────────────────────────────────────────────────────────
 
 def ventes(bien, lignes_dvf, maintenant_ms, en_ligne=True, iris_geojson=None, choix=None, lire=None):
-    """Le chemin de l'écran (JS : collecterComparablesDVF → fetchDvfComparables) : la base interne de
-    l'application dans Paris (au moins 3 ventes à 1 km), sinon l'API DVF du Cerema en cascade de rayons ;
+    """Le chemin de l'écran (JS : collecterComparablesDVF → fetchDvfComparables) : les fichiers DVF
+    dans Paris (au moins 3 ventes à 1 km), sinon l'API DVF du Cerema en cascade de rayons ;
     puis IRIS, filtre, plafond, choix de l'expert et tendance du secteur."""
     if bien["type"] in TYPES_DEDIES:            # l'application ne cherche pas de ventes de logements
         return [], {}, {"route": None}
