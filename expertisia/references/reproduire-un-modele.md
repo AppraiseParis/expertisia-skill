@@ -6,7 +6,8 @@ mêmes réserves. Les chiffres, eux, viendront toujours du calcul.
 
 ## Ce que vous en tirez
 
-`modeles/mon-modele.yaml` porte la structure, sur le patron de `modeles/modele-defaut.yaml` :
+`~/.config/immo-skills/mon-modele-expertisia.yaml` porte la structure (hors du dossier du
+skill, qu'une mise à jour remplace), sur le patron de `modeles/modele-defaut.yaml` :
 
 - `sections` : une entrée par rubrique du rapport source, dans son ordre. Rattachez chacune à
   l'`id` de rubrique calculée qui lui correspond (liste en tête du modèle par défaut) et

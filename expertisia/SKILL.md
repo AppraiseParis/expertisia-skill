@@ -290,7 +290,9 @@ Commencez par `marche/sources.yaml` : il liste les sources à lire d'abord, par 
 skill, type de bien et priorité, avec une consigne pour chacune. Gardez celles qui couvrent le
 département du bien et son type, lisez-les de la priorité 1 à 3, puis complétez par une recherche
 libre si besoin, en le disant dans la note. Si l'utilisateur vous demande d'ajouter, de retirer ou
-de reclasser une source, modifiez `sources.yaml` (ou `mes-sources.yaml`, fusionné par-dessus) puis
+de reclasser une source, écrivez-le dans
+`~/.config/immo-skills/mes-sources.yaml` (fusionné par-dessus), jamais dans le dossier du skill
+qu'une mise à jour remplace, puis
 lancez `python -m immo_commun.marche verifier` depuis `scripts/`.
 Chaque chiffre porte un renvoi `[n]` à une source nommée et datée, avec son URL. Pas de chiffre
 sans source, aucune estimation de la valeur ou du loyer du bien. Écrivez le résultat dans
@@ -306,8 +308,9 @@ de fiabilité, réserves ajoutées, extraits non vérifiés. Proposez de revoir 
 
 ### 7. Reproduire le rapport du cabinet
 Si l'utilisateur fournit un de ses rapports (PDF, Word), suivez `references/reproduire-un-modele.md` :
-il en sort `modeles/mon-modele.yaml` (rubriques, intitulés, textes fixes, réserves recopiées).
-Sinon, utilisez `modeles/modele-defaut.yaml`.
+il en sort `~/.config/immo-skills/mon-modele-expertisia.yaml` (rubriques, intitulés, textes fixes, réserves recopiées).
+Si `~/.config/immo-skills/mon-modele-expertisia.yaml` existe (ou l'ancien `modeles/mon-modele.yaml`),
+passez-le à `--modele` à la place de `modeles/modele-defaut.yaml`.
 
 Le rapport prend l'identité du profil enregistré (`~/.config/immo-skills/marque.yaml`), sans
 `--marque`. S'il n'existe pas, demandez une seule fois si l'utilisateur veut personnaliser ses rapports,
@@ -321,6 +324,9 @@ cd scripts
 python -m immo_commun.rapport ../sortie/rapport.json --modele ../modeles/modele-defaut.yaml \
     --pdf ../sortie/rapport.pdf --xlsx ../sortie/rapport.xlsx
 ```
+
+Copiez ensuite le PDF et l'Excel dans le dossier de travail de l'utilisateur et donnez-lui ce
+chemin : le dossier du skill est remplacé à chaque mise à jour, `sortie/` compris.
 Le PDF reprend le rapport d'expertise que l'application Expertisia exporte : mêmes rubriques, même ordre, mêmes titres numérotés, même page de garde, mêmes tableaux et encadrés. Les gabarits sont dans `scripts/immo_commun/gabarits/expertisia/` ; chacun cite la fonction de l'application qu'il recopie. Un dossier dont `mission.niveau` vaut `avis` sort au format court de l'avis de valeur. Avec `--generique`, ou un modèle autre que `modele-defaut.yaml`, le PDF suit la mise en page du modèle comme avant.
 Le PDF numérote « page n / total » et dit quel moteur l'a produit (« reportlab » : mise en page
 simplifiée, moteur HTML absent). L'Excel reprend la liste complète des comparables.

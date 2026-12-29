@@ -16,7 +16,7 @@ Règles, vérifiées par `valider()` : chaque source porte un titre, une URL et 
 paragraphe qui contient un chiffre renvoie à une source par [n] ; aucune valeur du bien.
 Le modèle décrit le marché ; il n'estime jamais le bien, ni sa valeur, ni son loyer.
 
-Sources prioritaires : `marche/sources.yaml` à la racine du skill (et `mes-sources.yaml` à côté, fusionné
+Sources prioritaires : `marche/sources.yaml` à la racine du skill (et `~/.config/immo-skills/mes-sources.yaml`, fusionné
 par-dessus), filtré sur le skill, le type de bien et le département. La consigne les donne au modèle
 dans l'ordre de priorité ; ce qu'il trouve ailleurs doit être signalé dans la note.
 Vérifier le fichier : `python -m immo_commun.marche verifier`.
@@ -62,13 +62,22 @@ INTERDITS = re.compile(r"(valeur|prix|loyer)\s+(estim\w*|probable|du bien|de ce 
                        r"|le bien (vaut|vaudrait|se loue|se louerait)", re.I)
 
 
+def fichier_perso(dossier):
+    """mes-sources.yaml : ~/.config/immo-skills/ (survit aux mises à jour), à défaut à côté de sources.yaml."""
+    for d in (os.path.join(os.path.expanduser("~"), ".config", "immo-skills"), dossier):
+        p = os.path.join(d, "mes-sources.yaml")
+        if os.path.exists(p):
+            return p
+    return None
+
+
 def charger_sources(dossier=None):
     """sources.yaml du skill, puis mes-sources.yaml s'il existe : même nom = remplacée, `retirer: true` = écartée."""
     dossier = dossier or os.path.join(RACINE, "marche")
     with open(os.path.join(dossier, "sources.yaml"), encoding="utf-8") as f:
         liste = (yaml.safe_load(f) or {}).get("sources") or []
-    perso = os.path.join(dossier, "mes-sources.yaml")
-    if os.path.exists(perso):
+    perso = fichier_perso(dossier)
+    if perso:
         with open(perso, encoding="utf-8") as f:
             ajout = (yaml.safe_load(f) or {}).get("sources") or []
         noms = {a.get("nom") for a in ajout}

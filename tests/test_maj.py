@@ -78,6 +78,12 @@ class TestMessage(unittest.TestCase):
     def test_modes(self):
         p = faux_skill(os.path.join(self.tmp, ".claude", "plugins", "cache", "x"))
         self.assertEqual(M.mode_installation(p, {}), "plugin")
+        p = faux_skill(os.path.join(self.tmp, ".claude", "plugins", "synced", "x"))
+        self.assertEqual(M.mode_installation(p, {}), "plugin-claude")
+        q = os.path.join(self.tmp, "ailleurs")
+        os.makedirs(os.path.join(q, ".claude-plugin"))
+        open(os.path.join(q, ".claude-plugin", "plugin.json"), "w").close()
+        self.assertEqual(M.mode_installation(faux_skill(q), {}), "plugin-claude")
         s = faux_skill(os.path.join(self.tmp, "skills"))
         self.assertEqual(M.mode_installation(s, {"IMMO_SKILLS_DIR": os.path.join(self.tmp, "skills")}), "installeur")
         g = os.path.join(self.tmp, "depot")
@@ -87,6 +93,7 @@ class TestMessage(unittest.TestCase):
 
     def test_commandes(self):
         self.assertIn("claude plugin update avm@immo-skills", M.commande_maj("avm", "plugin", None, "r"))
+        self.assertIn("Check for updates", M.commande_maj("avm", "plugin-claude", None, "r"))
         self.assertIn("bash -s -- avm", M.commande_maj("avm", "installeur", None, "r", windows=False))
         self.assertIn("installer.ps1", M.commande_maj("avm", "installeur", None, "r", windows=True))
 

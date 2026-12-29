@@ -2,8 +2,8 @@
 #
 # L'assistant lit ce fichier AVANT toute recherche libre, filtré sur l'emplacement du bien, le skill
 # et le type de bien, et commence par la priorité 1. Ce qu'il trouve ailleurs, il le signale dans
-# la note. Demandez-lui d'ajouter, de retirer ou de reclasser une source : il modifie ce fichier.
-# Vous pouvez aussi l'éditer à la main, ou poser vos propres sources dans `mes-sources.yaml`, à côté :
+# la note. Ce fichier est remplacé à chaque mise à jour du skill : vos ajouts et vos retraits vont dans
+# `~/.config/immo-skills/mes-sources.yaml`, commun aux trois skills (demandez-le à l'assistant) :
 # une source de même nom y remplace celle-ci, `retirer: true` l'écarte.
 #
 # Champs : nom, url, themes, portee (national, ou departements: [...], ou communes: [codes INSEE]),
