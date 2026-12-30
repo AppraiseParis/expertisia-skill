@@ -1,6 +1,6 @@
 # Ce qui sépare encore le skill de l'application
 
-Le skill calcule avec le moteur de l'application Expertisia 2.26.1, recopié dans `scripts/moteur_app/` : mêmes types de bien, mêmes méthodes, même pondération, mêmes curseurs, même choix des comparables, même fourchette. Sur les 100 cas de test de l'application et les 8 dossiers d'exemple, le résultat est identique à l'euro et sur l'objet complet rendu par le moteur (tests `tests/test_moteur_app.py` et `tests/test_expertisia.py`).
+Le skill calcule avec le moteur de l'application Expertisia, recopié dans `scripts/moteur_app/` (version relevée dans `SOURCE.json`) : mêmes types de bien, mêmes méthodes, même pondération, mêmes curseurs, même choix des comparables, même fourchette. Sur les 100 cas de test de l'application et les 8 dossiers d'exemple, le résultat est identique à l'euro et sur l'objet complet rendu par le moteur (tests `tests/test_moteur_app.py` et `tests/test_expertisia.py`).
 
 Il reste cinq différences. Aucune ne vient d'une formule : elles portent sur les données que le moteur reçoit.
 

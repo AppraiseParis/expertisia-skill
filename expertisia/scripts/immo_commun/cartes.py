@@ -68,6 +68,24 @@ def _police(taille):
     return ImageFont.load_default()
 
 
+def _regrouper(points, z, ecart=14):
+    """Ventes au même endroit (même immeuble, même parcelle) : un seul repère qui porte tous les
+    numéros. Dessinées l'une sur l'autre, la dernière cachait les autres."""
+    groupes = []
+    for p in points:
+        if p[0] is None or p[1] is None:
+            continue
+        x, y = _px(p[0], p[1], z)
+        num = [str(p[2])] if len(p) > 2 and p[2] is not None else []
+        for g in groupes:
+            if math.hypot(x - g[0], y - g[1]) < ecart:
+                g[2].extend(num)
+                break
+        else:
+            groupes.append((x, y, num))
+    return groupes
+
+
 def carte(centre, sortie, points=(), largeur=1400, hauteur=820, zoom=None, legende=None):
     """PNG centré sur le bien (repère rouge), avec les `points` numérotés [(lat, lon, étiquette)]."""
     from PIL import Image, ImageDraw
@@ -82,16 +100,20 @@ def carte(centre, sortie, points=(), largeur=1400, hauteur=820, zoom=None, legen
             img.paste(_tuile(tx, ty, z, cache), (int(tx * TUILE - x0), int(ty * TUILE - y0)))
     d = ImageDraw.Draw(img, "RGBA")
     f = _police(15)
-    for p in points:
-        if p[0] is None or p[1] is None:
-            continue
-        px, py = _px(p[0], p[1], z)
+    pres, loin = [], []
+    for x, y, nums in _regrouper(points, z):
+        (pres if math.hypot(x - cx, y - cy) < 27 else loin).append((x, y, nums))
+    if pres:   # au pied du bien : le repère rouge les couvrirait, on les écrit à côté
+        nums = [n for _, _, g in pres for n in g]
+        demi = max(11, d.textlength(" · ".join(nums), font=f) / 2 + 6)
+        loin.append((cx + 18 + demi, cy, nums))
+    for px, py, nums in loin:
         px, py = px - x0, py - y0
-        r = 11
-        d.ellipse([px - r, py - r, px + r, py + r], fill=BLEU + (235,), outline=(255, 255, 255), width=2)
-        if len(p) > 2 and p[2] is not None:
-            t = str(p[2])
-            w = d.textlength(t, font=f)
+        t = " · ".join(nums)
+        w = d.textlength(t, font=f) if t else 0
+        r, dx = 11, max(11, w / 2 + 6) if len(nums) > 1 else 11
+        d.rounded_rectangle([px - dx, py - r, px + dx, py + r], radius=r, fill=BLEU + (235,), outline=(255, 255, 255), width=2)
+        if t:
             d.text((px - w / 2, py - 9), t, fill=(255, 255, 255), font=f)
     # le bien : repère rouge par-dessus
     bx, by = largeur / 2, hauteur / 2

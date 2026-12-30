@@ -1,5 +1,5 @@
 {
- "source": "functions/api/expertise.js, main 2.26.1 (5cccaa2be)",
+ "source": "functions/api/expertise.js, application 2.33.2 (f513ff454)",
  "cas": [
   {
    "nom": "exemples/dossier-commerce.json",
@@ -406,6 +406,7 @@
     "scoreFiabilite": 85,
     "niveauFiabilite": "élevée",
     "fiabiliteDetails": [
+     "+30 : base",
      "+5 : visite partielle",
      "+10 : échéance du bail connue",
      "+5 : destination du bail renseignée",
@@ -906,6 +907,7 @@
     "scoreFiabilite": 70,
     "niveauFiabilite": "correcte",
     "fiabiliteDetails": [
+     "+30 : base",
      "+5 : visite partielle",
      "+10 : durée restante du bail connue",
      "+25 : recoupement concordant (écart 12 %)"
@@ -1336,6 +1338,7 @@
     "scoreFiabilite": 80,
     "niveauFiabilite": "élevée",
     "fiabiliteDetails": [
+     "+30 : base",
      "+15 : visite intérieure complète",
      "+15 : loyer cohérent avec le résultat brut d'exploitation (écart 6 %)",
      "+20 : prix par chambre concordant (écart 1 %)"
@@ -1768,6 +1771,7 @@
     "scoreFiabilite": 85,
     "niveauFiabilite": "élevée",
     "fiabiliteDetails": [
+     "+30 : base",
      "+15 : visite intérieure complète",
      "+15 : chiffre d'affaires tiré des comptes",
      "+10 : loyer supportable au regard du résultat brut d'exploitation",
@@ -2194,6 +2198,7 @@
     "scoreFiabilite": 85,
     "niveauFiabilite": "élevée",
     "fiabiliteDetails": [
+     "+30 : base",
      "+15 : visite intérieure",
      "+10 : charges non récupérables renseignées",
      "+20 : comparaison concordante (écart 2 %)",
@@ -2609,6 +2614,7 @@
     "scoreFiabilite": 60,
     "niveauFiabilite": "correcte",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de ventes de terrains exploitables",
      "+20 : compte à rebours et comparaison concordent",
      "+10 : terrain visité"
@@ -3018,6 +3024,7 @@
     "scoreFiabilite": 75,
     "niveauFiabilite": "correcte",
     "fiabiliteDetails": [
+     "+25 : base",
      "+25 : 6 références",
      "+15 : visite intérieure complète",
      "+10 : vérification sol + construction effectuée"
@@ -3437,6 +3444,7 @@
     "niveauFiabilite": "correcte",
     "fiabiliteDetails": [
      "Fiabilité fondée sur les prix à l'hectare retenus par l'expert (barème indicatif annuel, ventes Safer) — non mesurée.",
+     "+35 : base",
      "+15 : bien visité",
      "+10 : recoupement par les fermages"
     ],

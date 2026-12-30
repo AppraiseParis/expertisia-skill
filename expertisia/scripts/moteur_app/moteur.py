@@ -1124,7 +1124,7 @@ def calculer_expertise(entree, maintenant_ms=None):
     # --- SCORE DE FIABILITÉ ---
     visite = sel("expVisite") or ""
     score = 0
-    fiab = []
+    fiab = ["+30 : base"]  # ajoutés au bornage, plus bas
     if visite == "interieure":
         score += 20; fiab.append("+20 : Visite intérieure réalisée")
     elif visite == "partielle":

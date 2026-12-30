@@ -1,7 +1,7 @@
 {
  "_note": "Version de l'application sur laquelle le moteur est aligné, et empreinte de chaque fonction JavaScript portée. Écrit par outils/synchro_appli.py --maj.",
- "version": "2.32.0",
- "commit": "b6315490e",
+ "version": "2.33.2",
+ "commit": "07f5d4c76",
  "fonctions": {
   "$": "8b6a21a84b3c154d",
   "AGE_APPARENT_ETAT": "cf13a273c28ac3c3",
@@ -42,7 +42,7 @@
   "_viagerSurvie": "56677693a942a0c3",
   "_voieNorm": "5fe5b31c78006984",
   "_voieSujet": "2c13398214a6ab63",
-  "calculerExpertise": "d36a733fdc377c48",
+  "calculerExpertise": "eda190032a4dfbad",
   "coefSurfacePieces": "75e782d5c8e2714d",
   "collecterComparablesDVF": "0ff75e0fdd258c67",
   "collecterTerrainsDVF": "738e299d56190778",
@@ -72,6 +72,6 @@
   "referentielForSlider": "d094de82127c4cb7",
   "state": "bc5b7a865c49fb2f",
   "suggestDecotes": "52076e700a6ec1c6",
-  "(functions/api/expertise.js entier)": "781c3f6171aad1e3"
+  "(functions/api/expertise.js entier)": "005ad4a7a805ae3c"
  }
 }
