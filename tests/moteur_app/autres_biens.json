@@ -1,5 +1,5 @@
 {
- "source": "functions/api/expertise.js, main 2.26.1 (5cccaa2be)",
+ "source": "functions/api/expertise.js, application 2.33.2 (f513ff454)",
  "cas": [
   {
    "nom": "commerce base",
@@ -83,6 +83,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -236,6 +237,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -390,6 +392,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -548,6 +551,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -703,6 +707,7 @@
     "scoreFiabilite": 30,
     "niveauFiabilite": "indicatif",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "−10 : échéance du bail inconnue",
      "+0 : aucun prix de murs en recoupement",
@@ -859,6 +864,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -1019,6 +1025,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -1267,6 +1274,7 @@
     "scoreFiabilite": 65,
     "niveauFiabilite": "correcte",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+25 : recoupement par la comparaison concordant (écart 10 %)",
@@ -1422,6 +1430,7 @@
     "scoreFiabilite": 30,
     "niveauFiabilite": "indicatif",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "−10 : échéance du bail inconnue",
      "+0 : aucun prix de murs en recoupement",
@@ -1583,6 +1592,7 @@
     "scoreFiabilite": 95,
     "niveauFiabilite": "élevée",
     "fiabiliteDetails": [
+     "+30 : base",
      "+15 : visite intérieure complète",
      "+10 : échéance du bail connue",
      "+5 : destination du bail renseignée",
@@ -1731,6 +1741,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -1860,6 +1871,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -1989,6 +2001,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -2117,6 +2130,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -2234,6 +2248,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -2354,6 +2369,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -2483,6 +2499,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -2616,6 +2633,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -2766,6 +2784,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -2942,6 +2961,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -3118,6 +3138,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -3298,6 +3319,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -3490,6 +3512,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -3681,6 +3704,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -3866,6 +3890,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -4029,6 +4054,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -4198,6 +4224,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -4359,6 +4386,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -4520,6 +4548,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+0 : aucun prix de murs en recoupement",
@@ -4667,6 +4696,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -4793,6 +4823,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -4948,6 +4979,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -5121,6 +5153,7 @@
     "scoreFiabilite": 55,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : échéance du bail connue",
      "+5 : recoupement par la comparaison, mais écart de 49 % à expliquer",
@@ -5288,6 +5321,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de visite intérieure",
      "+10 : local libre, valeur locative seule en jeu",
      "+0 : aucun prix de murs en recoupement",
@@ -5431,6 +5465,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : locaux libres, loyer de marché seul en jeu",
      "+0 : aucun prix de vente en recoupement"
     ],
@@ -5535,6 +5570,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : locaux libres, loyer de marché seul en jeu",
      "+0 : aucun prix de vente en recoupement"
     ],
@@ -5643,6 +5679,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : durée restante du bail connue",
      "+0 : aucun prix de vente en recoupement"
     ],
@@ -5753,6 +5790,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : durée restante du bail connue",
      "+0 : aucun prix de vente en recoupement"
     ],
@@ -5946,6 +5984,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : locaux libres, loyer de marché seul en jeu",
      "+0 : aucun prix de vente en recoupement"
     ],
@@ -6064,6 +6103,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : durée restante du bail connue",
      "+0 : aucun prix de vente en recoupement"
     ],
@@ -6190,6 +6230,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : locaux libres, loyer de marché seul en jeu",
      "+0 : aucun prix de vente en recoupement"
     ],
@@ -6295,6 +6336,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : locaux libres, loyer de marché seul en jeu",
      "+0 : aucun prix de vente en recoupement"
     ],
@@ -6418,6 +6460,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : locaux libres, loyer de marché seul en jeu",
      "+0 : aucun prix de vente en recoupement"
     ],
@@ -6521,6 +6564,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : locaux libres, loyer de marché seul en jeu",
      "+0 : aucun prix de vente en recoupement"
     ],
@@ -6623,6 +6667,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : locaux libres, loyer de marché seul en jeu",
      "+0 : aucun prix de vente en recoupement"
     ],
@@ -6730,6 +6775,7 @@
     "scoreFiabilite": 70,
     "niveauFiabilite": "correcte",
     "fiabiliteDetails": [
+     "+30 : base",
      "+5 : visite partielle",
      "+10 : locaux libres, loyer de marché seul en jeu",
      "+25 : recoupement concordant (écart 1 %)"
@@ -6838,6 +6884,7 @@
     "scoreFiabilite": 30,
     "niveauFiabilite": "indicatif",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : résultat brut d'exploitation non fourni",
      "+0 : aucun prix par chambre en recoupement"
     ],
@@ -6955,6 +7002,7 @@
     "scoreFiabilite": 45,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+15 : loyer cohérent avec le résultat brut d'exploitation (écart 0 %)",
      "+0 : aucun prix par chambre en recoupement"
     ],
@@ -7105,6 +7153,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+15 : visite intérieure complète",
      "+0 : résultat brut d'exploitation non fourni",
      "+5 : écart de 96 % avec le prix par chambre, à expliquer"
@@ -7218,6 +7267,7 @@
     "scoreFiabilite": 20,
     "niveauFiabilite": "indicatif",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : résultat brut d'exploitation non fourni",
      "+0 : aucun prix par chambre en recoupement",
      "−10 : durée restante du bail inconnue"
@@ -7327,6 +7377,7 @@
     "scoreFiabilite": 30,
     "niveauFiabilite": "indicatif",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : chiffre d'affaires théorique"
     ],
     "visite": "",
@@ -7433,6 +7484,7 @@
     "scoreFiabilite": 45,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+15 : chiffre d'affaires tiré des comptes"
     ],
     "visite": "",
@@ -7543,6 +7595,7 @@
     "scoreFiabilite": 30,
     "niveauFiabilite": "indicatif",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : chiffre d'affaires théorique"
     ],
     "visite": "",
@@ -7693,6 +7746,7 @@
     "scoreFiabilite": 60,
     "niveauFiabilite": "correcte",
     "fiabiliteDetails": [
+     "+30 : base",
      "+15 : chiffre d'affaires tiré des comptes",
      "+10 : loyer supportable au regard du résultat brut d'exploitation",
      "+5 : écart de 38 % avec le prix par unité, à expliquer"
@@ -7788,6 +7842,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+20 : 14 ventes de terrains dans le secteur"
     ],
     "visite": "",
@@ -7872,6 +7927,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+20 : 14 ventes de terrains dans le secteur"
     ],
     "visite": "",
@@ -7957,6 +8013,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+20 : 14 ventes de terrains dans le secteur"
     ],
     "visite": "",
@@ -8056,6 +8113,7 @@
     "scoreFiabilite": 55,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+20 : 14 ventes de terrains dans le secteur",
      "+5 : écart de 61 % entre compte à rebours et comparaison, à expliquer"
     ],
@@ -8156,6 +8214,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+20 : 14 ventes de terrains dans le secteur"
     ],
     "visite": "",
@@ -8257,6 +8316,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+20 : 14 ventes de terrains dans le secteur"
     ],
     "visite": "",
@@ -8337,6 +8397,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+0 : pas de ventes de terrains exploitables",
      "+10 : terrain visité"
     ],
@@ -8418,6 +8479,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : 5 ventes de terrains seulement"
     ],
     "visite": "",
@@ -8533,6 +8595,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : charges non récupérables renseignées",
      "+10 : contrôle par la découpe effectué"
     ],
@@ -8646,6 +8709,7 @@
     "scoreFiabilite": 20,
     "niveauFiabilite": "indicatif",
     "fiabiliteDetails": [
+     "+30 : base",
      "−10 : aucune charge non récupérable saisie — revenu net probablement surévalué"
     ],
     "visite": "",
@@ -8739,6 +8803,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : charges non récupérables renseignées"
     ],
     "visite": "",
@@ -8829,6 +8894,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : charges non récupérables renseignées"
     ],
     "visite": "",
@@ -8921,6 +8987,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : charges non récupérables renseignées"
     ],
     "visite": "",
@@ -9010,6 +9077,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : charges non récupérables renseignées"
     ],
     "visite": "",
@@ -9116,6 +9184,7 @@
     "scoreFiabilite": 45,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : charges non récupérables renseignées",
      "+5 : écart de 16 % avec la comparaison, à expliquer"
     ],
@@ -9215,6 +9284,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+25 : base",
      "+15 : 4 références"
     ],
     "visite": "",
@@ -9316,6 +9386,7 @@
     "scoreFiabilite": 50,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+25 : base",
      "+15 : 4 références",
      "+10 : vérification sol + construction effectuée"
     ],
@@ -9448,6 +9519,7 @@
     "scoreFiabilite": 40,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+25 : base",
      "+15 : 4 références"
     ],
     "visite": "",
@@ -9554,6 +9626,7 @@
     "scoreFiabilite": 65,
     "niveauFiabilite": "correcte",
     "fiabiliteDetails": [
+     "+25 : base",
      "+25 : 6 références",
      "−10 : références majoritairement tirées d'offres",
      "+15 : visite intérieure complète",
@@ -9643,6 +9716,7 @@
     "scoreFiabilite": 25,
     "niveauFiabilite": "indicatif",
     "fiabiliteDetails": [
+     "+25 : base",
      "+0 : aucune référence(s) déclarée(s) — marché très étroit"
     ],
     "visite": "",
@@ -9750,6 +9824,7 @@
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
      "Fiabilité fondée sur les prix à l'hectare retenus par l'expert (barème indicatif annuel, ventes Safer) — non mesurée.",
+     "+35 : base",
      "+10 : recoupement par les fermages"
     ],
     "visite": "",
@@ -9939,6 +10014,7 @@
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
      "Fiabilité fondée sur les prix à l'hectare retenus par l'expert (barème indicatif annuel, ventes Safer) — non mesurée.",
+     "+35 : base",
      "+10 : recoupement par les fermages"
     ],
     "visite": "",
@@ -10048,6 +10124,7 @@
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
      "Fiabilité fondée sur les prix à l'hectare retenus par l'expert (barème indicatif annuel, ventes Safer) — non mesurée.",
+     "+35 : base",
      "+15 : bien visité"
     ],
     "visite": "exterieure",
@@ -10159,6 +10236,7 @@
     "scoreFiabilite": 55,
     "niveauFiabilite": "moyenne",
     "fiabiliteDetails": [
+     "+30 : base",
      "+10 : prix de terrain nu retenu par l'expert",
      "+15 : coût de démolition chiffré"
     ],
@@ -10296,6 +10374,7 @@
     "scoreFiabilite": 75,
     "niveauFiabilite": "correcte",
     "fiabiliteDetails": [
+     "+30 : base",
      "+20 : 14 ventes de terrains dans le secteur",
      "+15 : coût de démolition chiffré",
      "+10 : bien visité"

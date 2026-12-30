@@ -271,7 +271,7 @@ def calculer_rural(ctx):
             f"paie d'ordinaire plus que le seul fermage capitalisé")
     ha_tot = val("expRuTerresLibresHa") + hl + val("expRuVignesHa") + val("expRuForetHa")
     score = 35
-    fiab = ["Fiabilité fondée sur les prix à l'hectare retenus par l'expert (barème indicatif annuel, ventes Safer) — non mesurée."]
+    fiab = ["Fiabilité fondée sur les prix à l'hectare retenus par l'expert (barème indicatif annuel, ventes Safer) — non mesurée.", "+35 : base"]
     v_ = sel("expVisite")
     if v_ in ("interieure", "partielle", "exterieure"):
         score += 15
@@ -359,7 +359,7 @@ def calculer_exception(ctx):
     else:
         detail_crn.append("Vérification sol + construction non renseignée.")
     nr = val("expXcNbRefs")
-    score, fiab = 25, []
+    score, fiab = 25, ["+25 : base"]
     if nr >= 5:
         score += 25
         fiab.append(f"+25 : {js_str(nr)} références")
@@ -444,7 +444,7 @@ def calculer_immeuble(ctx):
         detail_comp.append(f"Contrôle par la découpe : {_fr(S)} m² × {fmt(pl)} €/m²{occ} = {_fr(revente)} € de revente, moins "
                            f"{js_str(arrondi(fd * 100))} % de frais, délais et marge = {_fr(val_dec)} € ({_p1(e)} % par rapport à "
                            f"la valeur en bloc) — prix qu'un opérateur pourrait payer, pas la valeur vénale")
-    score, fiab = 30, []
+    score, fiab = 30, ["+30 : base"]
     v_ = sel("expVisite")
     if v_ == "interieure":
         score += 15
@@ -514,7 +514,7 @@ def calculer_recup_fonciere(ctx):
         f"Démolition et libération du terrain (devis) : −{_fr(dem)} €",
         f"Valeur = {_fr(V)} €{f' (démolition = {to_fixed(dem / nu * 100, 1).replace(chr(46), chr(44))} % du terrain nu)' if nu > 0 else ''}",
     ]
-    score, fiab = 30, []
+    score, fiab = 30, ["+30 : base"]
     if p_saisi > 0:
         score += 10
         fiab.append("+10 : prix de terrain nu retenu par l'expert")
@@ -623,7 +623,7 @@ def calculer_terrain(ctx):
         e = (val_comp - val_cr) / val_cr
         detail_comp.append(f"Recoupement : la comparaison s'écarte de {to_fixed(e * 100, 1).replace('.', ',')} % du compte à rebours — "
                            f"méthode de contrôle, sans poids")
-    score, fiab = 30, []
+    score, fiab = 30, ["+30 : base"]
     if tdv and _gt0(n_ref) and n_ref >= 10:
         score += 20
         fiab.append(f"+20 : {js_str(n_ref)} ventes de terrains dans le secteur")
@@ -728,7 +728,7 @@ def calculer_exploitation(ctx):
         e = (val_comp - V) / V
         detail_comp.append(f"Recoupement par la comparaison : {fmt(pu)} € par unité × {_f2(u)}{' − travaux' if trav > 0 else ''} = "
                            f"{_fr(val_comp)} € ({_p1(e)} % par rapport au revenu) — méthode de contrôle, sans poids")
-    score, fiab = 30, []
+    score, fiab = 30, ["+30 : base"]
     v_ = sel("expVisite")
     if v_ == "interieure":
         score += 15
@@ -839,7 +839,7 @@ def calculer_hotel(ctx):
         e = (val_comp - V) / V
         detail_comp.append(f"Recoupement par la comparaison : {fmt(pc)} € par chambre × {_f2(ch)}{' − travaux' if trav > 0 else ''} = "
                            f"{_fr(val_comp)} € ({_p1(e)} % par rapport au revenu) — méthode de contrôle, sans poids")
-    score, fiab = 30, []
+    score, fiab = 30, ["+30 : base"]
     v_ = sel("expVisite")
     if v_ == "interieure":
         score += 15
@@ -955,7 +955,7 @@ def calculer_bureaux(ctx):
         e = (val_comp - V) / V
         detail_comp.append(f"Recoupement par la comparaison : {fmt(pm)} €/m² × {_f2(S)} m²{' − travaux' if trav > 0 else ''} = "
                            f"{_fr(val_comp)} € ({_p1(e)} % par rapport au revenu) — méthode de contrôle, sans poids")
-    score, fiab = 30, []
+    score, fiab = 30, ["+30 : base"]
     v_ = sel("expVisite")
     if v_ == "interieure":
         score += 15
@@ -1201,7 +1201,7 @@ def calculer_murs_commerce(ctx):
     vr = _r(V)
     impacts.append({"carac": "Situation locative", "valeur": cas, "coef": None, "impact_pct": None})
     eviction = _eviction(ctx, occupe, VL) if sel("expCoEvMode") and occupe else None
-    score, fiab = 30, []
+    score, fiab = 30, ["+30 : base"]
     visite = sel("expVisite")
     if visite == "interieure":
         score += 15
