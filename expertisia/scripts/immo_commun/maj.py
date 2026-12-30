@@ -13,7 +13,9 @@ de la branche principale. Le résultat est gardé 24 h dans ~/.cache/immo-skills
 interroger GitHub à chaque conversation.
 
 La commande proposée dépend de la façon dont le skill a été installé :
-- plugin Claude Code (marketplace immo-skills) : `claude plugin update <skill>@immo-skills` ;
+- plugin Claude Code (marketplace immo-skills) : la mise à jour automatique à activer une fois, ou
+  `claude plugin update <skill>@immo-skills` ;
+- plugin ajouté dans Claude (web, bureau, Cowork) : « Check for updates » sur la page des plugins ;
 - commande d'installation (~/.claude/skills/) : la même commande, relancée ;
 - clone du dépôt : `git pull` ;
 - zip importé dans Claude ou ChatGPT : le lien du nouveau zip, à réimporter.
@@ -84,12 +86,17 @@ def plus_recente(distante, locale):
 
 
 def mode_installation(skill_dir=SKILL_DIR, environ=os.environ):
-    """plugin, installeur, git ou zip."""
+    """plugin, plugin-claude, installeur, git ou zip."""
     chemin = os.path.realpath(skill_dir).replace("\\", "/")
-    if "/.claude/plugins/" in chemin:
+    if "/plugins/synced/" in chemin:
+        return "plugin-claude"  # ajouté sur claude.ai, recopié par Claude Code
+    if "/.claude/plugins/" in chemin or "/plugins/cache/immo-skills/" in chemin:
         return "plugin"
     if os.path.isdir(os.path.join(skill_dir, "..", ".git")):
         return "git"
+    # Le zip importé ne contient que le dossier du skill ; un plugin garde son manifeste à côté.
+    if os.path.isfile(os.path.join(skill_dir, "..", ".claude-plugin", "plugin.json")):
+        return "plugin-claude"
     accueil = os.path.expanduser("~")
     dossiers = [environ.get("IMMO_SKILLS_DIR"), os.path.join(accueil, ".claude", "skills")]
     for d in dossiers:
@@ -101,7 +108,12 @@ def mode_installation(skill_dir=SKILL_DIR, environ=os.environ):
 def commande_maj(nom, mode, zip_url, releases_url, windows=(os.name == "nt")):
     if mode == "plugin":
         return (f"dans un terminal : `claude plugin update {nom}@immo-skills`, "
-                "puis `/reload-plugins` dans Claude Code (ou ouvrez une nouvelle session)")
+                "puis `/reload-plugins` dans Claude Code (ou ouvrez une nouvelle session). "
+                "Pour ne plus avoir à le faire : `/plugin`, onglet Marketplaces, immo-skills, "
+                "activez la mise à jour automatique")
+    if mode == "plugin-claude":
+        return ("ouvrez https://claude.ai/customize/plugins, menu de la marketplace immo-skills, "
+                "« Check for updates », puis une nouvelle conversation")
     if mode == "installeur":
         if windows:
             return f"dans PowerShell : `irm {INSTALLEUR}.ps1 | iex` (vos fichiers personnels sont conservés)"

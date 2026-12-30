@@ -597,6 +597,19 @@ class TestSourcesMarche(unittest.TestCase):
                     " skills: [renta], types: [tous], priorite: 5, fraicheur_mois: 12, consigne: lire}\n")
         liste2 = M.charger_sources(d)
         self.assertNotIn(premier, [s["nom"] for s in liste2])
+        # Le fichier de ~/.config/immo-skills/ survit aux mises à jour : il passe avant celui du skill.
+        maison = tempfile.mkdtemp()
+        os.makedirs(os.path.join(maison, ".config", "immo-skills"))
+        with open(os.path.join(maison, ".config", "immo-skills", "mes-sources.yaml"), "w", encoding="utf-8") as f:
+            f.write(f"sources:\n  - nom: {liste[1]['nom']}\n    retirer: true\n")
+        avant = os.environ.get("HOME")
+        os.environ["HOME"] = maison
+        try:
+            noms = [s["nom"] for s in M.charger_sources(d)]
+        finally:
+            os.environ["HOME"] = avant or ""
+        self.assertIn(premier, noms)
+        self.assertNotIn(liste[1]["nom"], noms)
         err = M.verifier_sources(liste2)
         self.assertTrue(any("https" in e for e in err) and any("priorité" in e for e in err), err)
 

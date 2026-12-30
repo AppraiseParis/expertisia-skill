@@ -1,7 +1,7 @@
 # Trame du rapport d'expertise — modèle par défaut.
 #
 # Pour reproduire VOTRE rapport : donnez un de vos rapports au skill, qui écrira un fichier
-# modeles/mon-modele.yaml sur ce patron (ordre des rubriques, intitulés, textes fixes,
+# ~/.config/immo-skills/mon-modele-expertisia.yaml sur ce patron (ordre des rubriques, intitulés, textes fixes,
 # réserves recopiées mot pour mot). Les chiffres viennent toujours du calcul ; le modèle ne
 # porte que la forme et les textes qui ne changent pas d'un dossier à l'autre.
 #
